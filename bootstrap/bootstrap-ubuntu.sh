@@ -50,10 +50,12 @@ __logo() {
     printf '\n'
 }
 
-# Returns the latest tag from a GitHub repo (owner/repo)
+# Returns the latest tag from a GitHub repo (owner/repo). Follows the
+# releases/latest redirect instead of querying api.github.com, which 403s once
+# the unauthenticated rate limit is exhausted on shared CI runner IPs.
 __gh_latest() {
-    curl -fsSL "https://api.github.com/repos/$1/releases/latest" \
-        | grep '"tag_name"' | sed 's/.*"tag_name": "\(.*\)".*/\1/'
+    curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$1/releases/latest" \
+        | sed 's#.*/tag/##'
 }
 
 # Install a binary to /usr/local/bin (root) or ~/.local/bin (user)
@@ -362,7 +364,8 @@ __install_python() {
 
     # Miniforge (conda)
     if ! __command_exists "conda"; then
-        local installer="Miniforge3-$(uname)-$(uname -m).sh"
+        local installer
+        installer="Miniforge3-$(uname)-$(uname -m).sh"
         curl -fsSL "https://github.com/conda-forge/miniforge/releases/latest/download/${installer}" \
             -o "/tmp/${installer}"
         bash "/tmp/${installer}" -b
@@ -558,6 +561,17 @@ __install_lua_dev() {
     __next_step
 }
 __install_lua_dev
+
+# ============================================================
+# Neovim  (from ppa:neovim-ppa/unstable added above)
+# ============================================================
+
+__install_neovim() {
+    __echo "Step $step: Installing Neovim + dependencies..."
+    $SUDO apt-get install -y neovim ripgrep fzf
+    __next_step
+}
+__install_neovim
 
 # ============================================================
 # TeX  (opt-in: S_TEX=1)

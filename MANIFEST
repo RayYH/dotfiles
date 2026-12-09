@@ -24,6 +24,7 @@ config/vim/.vimrc                 -> ~/.ideavimrc
 config/vim/colors                 -> ~/.vim/colors
 config/fastfetch                  -> ~/.config/fastfetch
 config/git/.gitignore             -> ~/.gitignore
+config/git/attributes             -> ~/.config/git/attributes
 config/git/.gitconfig             -> ~/.gitconfig copy
 scripts/t                         -> ~/.local/bin/t
 scripts/u                         -> ~/.local/bin/u

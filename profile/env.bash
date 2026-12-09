@@ -9,9 +9,6 @@ if command -v brew &>/dev/null; then
   HOMEBREW_PREFIX="$(brew --prefix)"
 fi
 
-# see https://cs.symfony.com/doc/usage.html#environment-options
-PHP_CS_FIXER_IGNORE_ENV=1
-
 # reset path --- otherwise conda will not work due to some reasons
 PATH=$(getconf PATH)
 
@@ -21,7 +18,7 @@ PATH=$(getconf PATH)
 [ -d "$HOMEBREW_PREFIX/sbin" ] && PATH="$HOMEBREW_PREFIX/sbin:$PATH"                                                 # brew
 [ -d "$HOME/.composer/vendor/bin" ] && PATH="$HOME/.composer/vendor/bin:$PATH"                                       # composer
 [ -d "$HOME/.cargo/bin" ] && PATH="$HOME/.cargo/bin:$PATH"                                                           # rust
-[ -d "$HOME/Bundles/flutter/bin" ] && PATH="$HOME/Bundles/flutter/bin:$PATH"                                         # rust
+[ -d "$HOME/Bundles/flutter/bin" ] && PATH="$HOME/Bundles/flutter/bin:$PATH"                                         # flutter
 [ -d "$HOME/Bin" ] && PATH="$HOME/Bin:$PATH"                                                                         # custom path (jetbrains shell scripts path)
 [ -d "$HOMEBREW_PREFIX/opt/curl/bin" ] && PATH="$HOMEBREW_PREFIX/opt/curl/bin:$PATH"                                 # curl
 [ -d "$HOMEBREW_PREFIX/opt/gnu-sed/libexec/gnubin" ] && PATH="$HOMEBREW_PREFIX/opt/gnu-sed/libexec/gnubin:$PATH"     # sed: illegal option -- r, you should install gnu-sed first via command: brew install gnu-sed
@@ -34,20 +31,24 @@ PATH=$(getconf PATH)
 [ -d "/Library/TeX/texbin" ] && PATH="/Library/TeX/texbin:$PATH"                                                     # latex
 [ -d "$HOME/.deno/bin" ] && PATH="$HOME/.deno/bin:$PATH"                                                             # deno
 [ -d "$HOME/.local/bin" ] && PATH="$HOME/.local/bin:$PATH"
-[ -d "$GOPATH/bin" ] && PATH="$GOPATH/bin:$PATH"                                                                     # go
+[ -d "${GOPATH:-$HOME/go}/bin" ] && PATH="${GOPATH:-$HOME/go}/bin:$PATH"                                             # go
 
 # Ubuntu path
 [ -d "/sbin" ] && PATH="/sbin:$PATH"
 [ -d "/usr/sbin" ] && PATH="/usr/sbin:$PATH"
 [ -d "/snap/bin" ] && PATH="/snap/bin:$PATH"
 
-# pnpm
-export PNPM_HOME="$HOME/Library/pnpm"
-export PATH="$PNPM_HOME:$PATH"
+# pnpm (default PNPM_HOME differs per platform)
+if [[ "$OSTYPE" == darwin* ]]; then
+  export PNPM_HOME="$HOME/Library/pnpm"
+else
+  export PNPM_HOME="${XDG_DATA_HOME:-$HOME/.local/share}/pnpm"
+fi
+[ -d "$PNPM_HOME" ] && PATH="$PNPM_HOME:$PATH"
 
 # vcpkg
 export VCPKG_ROOT="$HOME/Bundles/vcpkg"
-export PATH=$VCPKG_ROOT:$PATH
+[ -d "$VCPKG_ROOT" ] && PATH="$VCPKG_ROOT:$PATH"
 
 # cargo
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
@@ -64,6 +65,9 @@ if [ -x "$HOME/miniforge3/bin/conda" ]; then
     conda "$@"
   }
 fi
+
+# keep history in sync across sessions (must run before hooks that append to PROMPT_COMMAND)
+export PROMPT_COMMAND="history -a; history -n"
 
 # direnv
 if command -v direnv &>/dev/null; then
@@ -87,7 +91,7 @@ export LC_ALL='en_US.UTF-8' # Prefer US English and use UTF-8.
 if [[ $COLORTERM == gnome-* && $TERM == xterm ]] &&
   infocmp gnome-256color >/dev/null 2>&1; then
   export TERM='gnome-256color'
-elif infocmp xterm-256color >/dev/null 2>&1; then
+elif [[ $TERM == xterm ]] && infocmp xterm-256color >/dev/null 2>&1; then
   export TERM='xterm-256color'
 fi
 
@@ -101,10 +105,8 @@ GPG_TTY="$(tty)" && export GPG_TTY
 shopt -s histappend                                      # append to bash_history if Terminal.app quits
 export HISTSIZE=${HISTSIZE:-32768}                       # Increase Bash history size.
 export HISTFILESIZE="${HISTSIZE}"                        # Increase Bash history size.
-export HISTCONTROL=${HISTCONTROL:-ignorespace:erasedups} # erase duplicates; alternative option: export HISTCONTROL=ignoredups
 export HISTCONTROL='ignoreboth'                          # Omit duplicates and commands that begin with a space from history.
 export AUTOFEATURE=${AUTOFEATURE:-true autotest}         # Cucumber / Autotest integration
-export PROMPT_COMMAND="history -a; history -n"
 export HISTTIMEFORMAT="%F %T "
 export HISTIGNORE="&:ls:[bf]g:exit:clear:reset:history:pwd:df:du:ls:ll:la:l:cd:cd -:cd ..:cd ~:cd /:cd -"
 

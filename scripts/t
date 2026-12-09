@@ -22,7 +22,7 @@ fi
 
 # Normalize session name from directory basename
 session_name=$(basename "$selected")
-session_name=${session_name//./_}
+session_name=${session_name//[.:]/_} # tmux disallows . and : in session names
 
 # If the session already exists, attach/switch to it
 if tmux has-session -t "$session_name" 2>/dev/null; then

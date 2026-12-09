@@ -1,6 +1,6 @@
 *.bak
 *.tmp
-*log
+*.log
 
 # Emacs
 *~

@@ -28,8 +28,7 @@ function fs() {
   else
     local arg=-sh
   fi
-  # shellcheck disable=SC2199
-  if [[ -n "$@" ]]; then
+  if (($#)); then
     du $arg -- "$@"
   else
     du $arg .[^.]* ./*
@@ -94,6 +93,7 @@ function extract() {
     case $1 in
     *.tar.bz2) tar xjf "$1" ;;
     *.tar.gz) tar xzf "$1" ;;
+    *.tar.xz) tar xJf "$1" ;;
     *.bz2) bunzip2 "$1" ;;
     *.rar) unrar e "$1" ;;
     *.gz) gunzip "$1" ;;
@@ -112,7 +112,7 @@ function extract() {
 
 # create a `.tar.gz` archive
 function targz() {
-  local tmpFile="${*%/}.tar"
+  local tmpFile="${*%/}.tar" size zippedSize
   tar -cvf "${tmpFile}" --exclude=".DS_Store" "${@}" || return 1
 
   size=$(
@@ -148,9 +148,10 @@ function targz() {
 # if http-server not installed, use python instead
 function server() {
   if command -v http-server &>/dev/null; then
-    http-server -p "${1:-8000}" || return
+    http-server -p "${1:-8000}"
+  else
+    python3 -m http.server "${1:-8000}"
   fi
-  python3 -m http.server "${1:-8000}"
 }
 
 # show the compression ratio
@@ -269,19 +270,16 @@ function pjson() {
 
 # urlencode
 function urlencode() {
-  old_lc_collate=$LC_COLLATE
-  LC_COLLATE=C
-
-  local length="${#1}"
+  # LC_ALL=C makes ${1:i:1} walk bytes, so multibyte chars are encoded per byte
+  local LC_ALL=C
+  local length="${#1}" i c
   for ((i = 0; i < length; i++)); do
-    local c="${1:$i:1}"
+    c="${1:$i:1}"
     case $c in
     [a-zA-Z0-9.~_-]) printf '%s' "$c" ;;
     *) printf '%%%02X' "'$c" ;;
     esac
   done
-
-  LC_COLLATE=$old_lc_collate
 }
 
 # urldecode
@@ -307,27 +305,20 @@ function git-dv() {
 }
 
 function transform-git-ro() {
-  origin=$(git remote -v | grep "origin" | head -n1)
-  url=""
+  local origin url="" hostname username repo
+  origin=$(git config --get remote.origin.url)
   # convert git to https
-  if echo "$origin" | grep "git@" &>/dev/null; then
-    regex=".+git@([0-9a-zA-Z\-\_\.]+):([0-9a-zA-Z\-\_]+)/([0-9a-zA-Z\-]+)\.git"
-    if [[ $origin =~ $regex ]]; then
-      hostname="${BASH_REMATCH[1]}"
-      username="${BASH_REMATCH[2]}"
-      repo="${BASH_REMATCH[3]}"
-      url="https://$hostname/$username/$repo"
-    fi
+  if [[ $origin =~ ^git@([^:]+):([^/]+)/(.+)$ ]]; then
+    hostname="${BASH_REMATCH[1]}"
+    username="${BASH_REMATCH[2]}"
+    repo="${BASH_REMATCH[3]%.git}"
+    url="https://$hostname/$username/$repo"
   # convert https to git
-  else
-    regex=".+https://([0-9a-zA-Z\-\_\.]+)/([0-9a-zA-Z\-\_]+)/([0-9a-zA-Z\-]+)"
-    if [[ $origin =~ $regex ]]; then
-      hostname="${BASH_REMATCH[1]}"
-      username="${BASH_REMATCH[2]}"
-      repo="${BASH_REMATCH[3]}"
-      repo=${repo%".git"}
-      url="git@$hostname:$username/$repo.git"
-    fi
+  elif [[ $origin =~ ^https://([^/]+)/([^/]+)/(.+)$ ]]; then
+    hostname="${BASH_REMATCH[1]}"
+    username="${BASH_REMATCH[2]}"
+    repo="${BASH_REMATCH[3]%.git}"
+    url="git@$hostname:$username/$repo.git"
   fi
   [ -n "$url" ] && echo "set origin: $url" && git remote set-url origin "$url"
 }
@@ -405,6 +396,7 @@ function randS() {
 function xl() {
   if [ ! -f "$1" ]; then
     echo "file $1 not exists"
+    return 1
   fi
   if command -v xelatex &>/dev/null; then
     xelatex -synctex=1 -interaction=nonstopmode -file-line-error -shell-escape "$1"

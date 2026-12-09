@@ -100,15 +100,11 @@ export S_CLEANUP="${S_CLEANUP:-1}"
 
 __logo
 
+printf 'Before we get started, we need to have sudo access\n'
 sudo -v
-if ! sudo -nv &>/dev/null; then
-    printf 'Before we get started, we need to have sudo access\n'
-    printf 'Enter your password (for sudo access):\n'
-    sudo /usr/bin/true
-    while true; do sudo -n /usr/bin/true; sleep 60; kill -0 "$$" || exit; done 2>/dev/null &
-fi
+# Keep the sudo timestamp fresh until this script exits
+while true; do sudo -n /usr/bin/true; sleep 60; kill -0 "$$" || exit; done 2>/dev/null &
 
-set -e
 step=1
 
 # ============================================================
@@ -251,9 +247,6 @@ function __formulas() {
     )
     for f in "${frs[@]}"; do __install_formula "$f"; done
     unset frs
-    yes | /bin/bash "$(brew --prefix)"/opt/fzf/install &>/dev/null
-    [ -f "$HOME/.bashrc" ] && /usr/bin/sed -i '' '/fzf\.bash/d' "$HOME/.bashrc"
-    [ -f "$HOME/.zshrc" ]  && /usr/bin/sed -i '' '/fzf\.zsh/d'  "$HOME/.zshrc"
     __done "$((step++))"
 }
 __formulas
@@ -350,10 +343,10 @@ function __preferences() {
     defaults write NSGlobalDomain KeyRepeat        -int 1
     defaults write NSGlobalDomain InitialKeyRepeat -int 10
 
-	# https://git.sr.ht/~foosoft/anki-connect#notes-for-macos-users
-	defaults write net.ankiweb.dtop NSAppSleepDisabled -bool true
-	defaults write net.ichi2.anki NSAppSleepDisabled -bool true
-	defaults write org.qt-project.Qt.QtWebEngineCore NSAppSleepDisabled -bool true
+    # https://git.sr.ht/~foosoft/anki-connect#notes-for-macos-users
+    defaults write net.ankiweb.dtop NSAppSleepDisabled -bool true
+    defaults write net.ichi2.anki NSAppSleepDisabled -bool true
+    defaults write org.qt-project.Qt.QtWebEngineCore NSAppSleepDisabled -bool true
     __done "$((step++))"
 }
 [ -n "${S_ONLY_UPDATE+1}" ] || __preferences

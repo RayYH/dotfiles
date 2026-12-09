@@ -8,8 +8,9 @@ DOTFILES="$WORKING_DIR"
 if [[ "$SHELL" == *bash ]]; then
     echo "Your current shell is bash"
 else
-    command -v bash | sudo tee -a /etc/shells
-    chsh -s "$(command -v bash)"
+    BASH_BIN="$(command -v bash)"
+    grep -qxF "$BASH_BIN" /etc/shells || echo "$BASH_BIN" | sudo tee -a /etc/shells
+    chsh -s "$BASH_BIN"
 fi
 
 if [ -f "$HOME/.setuprc" ]; then
@@ -22,6 +23,11 @@ mkdir -p "$HOME/.config"
 
 BACKUP_FOLDER="$DOTFILES/backup/$(date +%Y%m%d%H%M%S)"
 mkdir -p "$BACKUP_FOLDER"
+
+# Already a symlink to the expected source: nothing to do
+is_linked() {
+    [ -L "$1" ] && [ "$(readlink "$1")" == "$2" ]
+}
 
 backup_and_remove() {
     local target="$1"
@@ -38,7 +44,10 @@ install_entry() {
     local dest="${2/#\~/$HOME}"
     local op="${3:-link}"
     mkdir -p "$(dirname "$dest")"
-    if [[ "$op" == "copy" ]] && ( [ -e "$dest" ] || [ -L "$dest" ] ); then
+    if [[ "$op" != "copy" ]] && is_linked "$dest" "$src"; then
+        return
+    fi
+    if [[ "$op" == "copy" ]] && { [ -e "$dest" ] || [ -L "$dest" ]; }; then
         read -r -p "$dest already exists. Override? [y/N] " answer </dev/tty
         [[ "$answer" =~ ^[Yy]$ ]] || { echo "Skipping $dest"; return; }
     fi
@@ -54,10 +63,8 @@ while IFS= read -r line; do
     [[ "$line" =~ ^[[:space:]]*# ]] && continue
     [[ "$line" =~ ^[[:space:]]*$ ]] && continue
 
-    src=$(echo "$line" | sed 's/[[:space:]]*->.*$//' | sed 's/[[:space:]]*$//')
-    rest=$(echo "$line" | sed 's/^.*->[[:space:]]*//')
-    dest=$(echo "$rest" | awk '{print $1}')
-    op=$(echo "$rest" | awk 'NF>1 {print $2}')
+    # "src -> dest [op]"
+    read -r src _ dest op <<<"$line"
 
     if [[ "$src" == *\* ]]; then
         src_dir="$DOTFILES/${src%/*}"
@@ -65,6 +72,7 @@ while IFS= read -r line; do
         mkdir -p "$dest"
         for item in "$src_dir"/*; do
             [ -e "$item" ] || continue
+            is_linked "$dest/$(basename "$item")" "$item" && continue
             backup_and_remove "$dest/$(basename "$item")"
             ln -s "$item" "$dest/$(basename "$item")"
         done
@@ -72,6 +80,9 @@ while IFS= read -r line; do
         install_entry "$DOTFILES/$src" "$dest" "$op"
     fi
 done < "$DOTFILES/MANIFEST"
+
+# Drop the backup folder if nothing needed backing up
+rmdir "$BACKUP_FOLDER" 2>/dev/null
 
 case $OSTYPE in
 darwin*)
@@ -82,7 +93,7 @@ darwin*)
     ;;
 esac
 
-if grep -q "$DOTFILES/setup.bash" "$BASH_PROFILE"; then
+if grep -qF "$DOTFILES/setup.bash" "$BASH_PROFILE" 2>/dev/null; then
     echo "You've already enabled setup"
 else
     printf '\n' >>"$BASH_PROFILE"

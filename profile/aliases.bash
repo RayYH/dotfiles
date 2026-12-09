@@ -45,9 +45,9 @@ alias OPTIONS="lwp-request -m 'OPTIONS'" # OPTIONS
 #===========================================================================#
 #                             Date/Time                                     #
 #===========================================================================#
-alias now="date '+%Y-%m-%d %H:%I:%S'" # current time
+alias now="date '+%Y-%m-%d %H:%M:%S'" # current time
 alias now_ts="date '+%s'"             # current timestamp
-alias zid="date '+%Y%m%d%H%I%S'"      # zettelkasten id
+alias zid="date '+%Y%m%d%H%M%S'"      # zettelkasten id
 
 #===========================================================================#
 #                              Checksum                                     #
@@ -78,8 +78,8 @@ alias la='ls -lAF ${colorflag}'                           # List all files color
 alias lsd='ls -lF ${colorflag} | grep --color=never "^d"' # List only directories
 alias l1='ls -1 ${colorflag}'                             # List one column
 alias grep='grep --color=auto'                            # Always enable colored `grep` output
-alias fgrep='fgrep --color=auto'                          # Always enable colored `fgrep` output
-alias egrep='egrep --color=auto'                          # Always enable colored `egrep` output
+alias fgrep='grep -F --color=auto'                        # `fgrep` is obsolescent in GNU grep
+alias egrep='grep -E --color=auto'                        # `egrep` is obsolescent in GNU grep
 alias ssh='TERM=xterm ssh'                                # Always use xterm
 alias cheat='cheat -c'                                    # Always colorized
 alias vi='vim'                                            # Preferred 'vi' implementation
@@ -93,7 +93,7 @@ alias sudo='sudo '                                                              
 alias week='date +%V'                                                               # Get week number
 alias co="tr -d '\n' | pbcopy"                                                      # Trim new lines and copy to clipboard: `cat filename | c`
 alias path='echo -e ${PATH//:/\\n}'                                                 # Print all paths
-alias reload="source ~/.bashrc"                                                     # reload bashrc
+alias reload='exec "$SHELL" -l'                                                     # restart the shell to reload config
 alias map="xargs -n1"                                                               # Intuitive map function, For example, to list all directories that contain a certain file: `find . -name .gitattributes | map dirname`
 alias _="sudo"                                                                      # preferred sudo
 alias vbrc="vim ~/.bashrc"                                                          # edit .bashrc file
