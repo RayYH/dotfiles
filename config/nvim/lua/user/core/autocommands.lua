@@ -24,18 +24,11 @@ autocmd("FileType", {
     end,
 })
 
-autocmd({ "BufRead", "BufNewFile" }, {
-    pattern = { "*.mdx" },
-    callback = function()
-        vim.bo.filetype = "markdown"
-    end,
-})
-
-autocmd({ "BufNewFile", "BufRead" }, {
-    pattern = { "Jenkinsfile" },
-    callback = function()
-        vim.bo.filetype = "groovy"
-    end,
+-- Jenkinsfile is detected as groovy by Neovim itself
+vim.filetype.add({
+    extension = {
+        mdx = "markdown",
+    },
 })
 
 -- Highlight on yank ------------------------------------------
@@ -45,7 +38,9 @@ local hl_yank = augroup("HighlightYank", { clear = true })
 autocmd("TextYankPost", {
     group = hl_yank,
     callback = function()
-        vim.highlight.on_yank()
+        -- vim.hl.hl_op replaces vim.hl.on_yank on 0.13+; keep stable working
+        local hl_op = vim.hl.hl_op or vim.hl.on_yank
+        hl_op()
     end,
 })
 
@@ -65,29 +60,33 @@ autocmd("BufReadPost", {
     callback = function(args)
         local buf = args.buf
 
-        if vim.bo[buf].buftype ~= "" or lastplace_ignore[vim.bo[buf].filetype] then
-            return
-        end
+        -- 'filetype' is not set yet at BufReadPost, so defer the check
+        autocmd("BufWinEnter", {
+            group = lastplace_group,
+            buffer = buf,
+            once = true,
+            callback = function()
+                if
+                    vim.bo[buf].buftype ~= ""
+                    or lastplace_ignore[vim.bo[buf].filetype]
+                then
+                    return
+                end
 
-        local mark = api.nvim_buf_get_mark(buf, '"')
-        local line_count = api.nvim_buf_line_count(buf)
+                local mark = api.nvim_buf_get_mark(buf, '"')
+                local line_count = api.nvim_buf_line_count(buf)
 
-        if mark[1] > 0 and mark[1] <= line_count then
-            pcall(api.nvim_win_set_cursor, 0, mark)
-        end
+                if mark[1] > 0 and mark[1] <= line_count then
+                    pcall(api.nvim_win_set_cursor, 0, mark)
+                end
+            end,
+        })
     end,
 })
 
 -- Save / restore folds for markdown --------------------------
 
 local folds_group = augroup("AutoFolds", { clear = true })
-
-local ignore_filetypes = {
-    gitcommit = true,
-    gitrebase = true,
-    svg = true,
-    hgcommit = true,
-}
 
 autocmd({ "BufWinLeave", "BufWritePost", "WinLeave" }, {
     group = folds_group,
@@ -111,12 +110,8 @@ autocmd("BufWinEnter", {
         local filetype = api.nvim_get_option_value("filetype", { buf = buf })
         local buftype = api.nvim_get_option_value("buftype", { buf = buf })
 
-        if buftype ~= "" or not filetype or filetype == "" then
-            return
-        end
-
-        -- Only manage folds for markdown, and skip some special filetypes
-        if filetype ~= "markdown" or ignore_filetypes[filetype] then
+        -- Only manage folds for markdown
+        if buftype ~= "" or filetype ~= "markdown" then
             return
         end
 

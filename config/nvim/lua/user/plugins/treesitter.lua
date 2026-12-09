@@ -35,8 +35,6 @@ local languages = {
     "yaml",
 }
 
-local filetypes = vim.list_extend(vim.deepcopy(languages), { "jsonc" })
-
 return {
     "nvim-treesitter/nvim-treesitter",
     branch = "main",
@@ -98,6 +96,15 @@ return {
         treesitter.setup()
 
         vim.treesitter.language.register("json", "jsonc")
+
+        -- Parser names are not always filetypes (e.g. bash -> sh)
+        local filetypes = {}
+        for _, lang in ipairs(languages) do
+            vim.list_extend(
+                filetypes,
+                vim.treesitter.language.get_filetypes(lang)
+            )
+        end
 
         vim.api.nvim_create_user_command("TSInstallConfigured", function()
             if vim.fn.executable("tree-sitter") ~= 1 then

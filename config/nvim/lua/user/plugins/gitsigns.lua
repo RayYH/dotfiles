@@ -39,12 +39,18 @@ return {
             end
 
             -- Navigation
-            map("n", "]h", gs.next_hunk, "Next git hunk")
-            map("n", "[h", gs.prev_hunk, "Previous git hunk")
+            map("n", "]h", function()
+                gs.nav_hunk("next")
+            end, "Next git hunk")
+            map("n", "[h", function()
+                gs.nav_hunk("prev")
+            end, "Previous git hunk")
 
             -- Actions
             map("n", "gs", gs.stage_hunk, "Stage hunk")
-            map("n", "gS", gs.undo_stage_hunk, "Undo stage hunk")
+            -- undo_stage_hunk is deprecated; `gs` on a staged hunk unstages it,
+            -- so gS unstages every hunk in the buffer instead.
+            map("n", "gS", gs.reset_buffer_index, "Unstage buffer")
             map("n", "gp", gs.preview_hunk, "Preview hunk")
             map("n", "gb", gs.blame_line, "Blame line")
         end,

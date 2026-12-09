@@ -1,19 +1,4 @@
 -- lua/user/plugins/neo-tree.lua
-local function system_open(path)
-    -- Slightly more portable "open this file/folder" helper
-    if vim.fn.has("macunix") == 1 then
-        vim.fn.jobstart({ "open", path }, { detach = true })
-    elseif vim.fn.has("unix") == 1 then
-        vim.fn.jobstart({ "xdg-open", path }, { detach = true })
-    else
-        -- Fallback: just echo the path so you notice it
-        vim.notify(
-            "No system-open handler for this OS: " .. path,
-            vim.log.levels.WARN
-        )
-    end
-end
-
 return {
     "nvim-neo-tree/neo-tree.nvim",
     branch = "v3.x",
@@ -107,8 +92,7 @@ return {
                 if not node then
                     return
                 end
-                local path = node:get_id()
-                system_open(path)
+                vim.ui.open(node:get_id())
             end,
         },
     },

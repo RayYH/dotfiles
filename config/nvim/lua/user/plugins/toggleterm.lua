@@ -73,12 +73,5 @@ return {
                 lazygit:toggle()
             end,
         }
-
-        -- Extra mapping for normal mode toggle (in case cmd/keys aren’t enough)
-        vim.keymap.set("n", "<leader>ct", "<cmd>ToggleTerm<CR>", {
-            noremap = true,
-            silent = true,
-            desc = "Toggle terminal",
-        })
     end,
 }

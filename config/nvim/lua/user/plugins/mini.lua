@@ -1,5 +1,5 @@
 return {
-    "echasnovski/mini.nvim",
+    "nvim-mini/mini.nvim",
     version = "*",
 
     -- Don't do anything on startup; you'll call individual modules yourself

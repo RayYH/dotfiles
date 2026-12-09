@@ -1,14 +1,12 @@
-local g  = vim.g
-local o  = vim.o
+local g = vim.g
+local o = vim.o
 local opt = vim.opt
 local fn = vim.fn
 
 -- Globals -----------------------------------------------------
 
-g.have_nerd_font = false
 g.netrw_liststyle = 3
 g.netrw_localcopydircmd = "cp -r"
-g.polyglot_disabled = { "ftdetect" }
 
 -- Use stdpath instead of $HOME for portability
 o.spellfile = fn.stdpath("config") .. "/spell/en.utf-8.add"
@@ -23,7 +21,7 @@ opt.titlestring = "%f // nvim"
 
 opt.termguicolors = true
 opt.updatetime = 250
-opt.timeoutlen = 300
+opt.timeoutlen = 500
 opt.redrawtime = 10000
 opt.cmdheight = 0
 opt.confirm = true
@@ -47,14 +45,14 @@ opt.cursorline = true
 
 opt.list = true
 opt.listchars = {
-    tab   = "» ",
+    tab = "» ",
     trail = "·",
-    nbsp  = "␣",
+    nbsp = "␣",
 }
 
 opt.fillchars:append({
-    eob   = " ",
-    vert  = "▏",
+    eob = " ",
+    vert = "▏",
     horiz = "▁",
 })
 
@@ -81,7 +79,7 @@ opt.ignorecase = true
 opt.smartcase = true
 
 -- Use list form; easier to tweak and matches new-style options
-opt.completeopt = { "menuone", "longest", "preview" }
+opt.completeopt = { "menuone", "longest" }
 
 opt.inccommand = "split"
 opt.spell = true
@@ -89,7 +87,7 @@ opt.spell = true
 -- Backup / Undo -----------------------------------------------
 
 opt.backup = true
-opt.backupdir:remove(".")  -- don’t pollute cwd
+opt.backupdir:remove(".") -- don’t pollute cwd
 opt.undofile = true
 opt.undodir = { fn.stdpath("data") .. "/undo" }
 vim.fn.mkdir(fn.stdpath("data") .. "/undo", "p")

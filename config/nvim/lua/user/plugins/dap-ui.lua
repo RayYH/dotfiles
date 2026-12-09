@@ -16,13 +16,13 @@ local function setup_dap_signs_and_highlights()
     -- Signs
     local signs = {
         DapBreakpoint = {
-            text = "",
+            text = "󰄯",
             texthl = "DapBreakpoint",
             linehl = "DapBreakpoint",
             numhl = "DapBreakpoint",
         },
         DapBreakpointCondition = {
-            text = "ﳁ",
+            text = "󰟃",
             texthl = "DapBreakpoint",
             linehl = "DapBreakpoint",
             numhl = "DapBreakpoint",

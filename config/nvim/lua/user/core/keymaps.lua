@@ -3,7 +3,6 @@ vim.g.mapleader = " "
 vim.g.maplocalleader = " "
 
 local map = vim.keymap.set
-local fn = vim.fn
 
 -- Small helper so mappings are silent by default
 local function with_opts(o)
@@ -12,32 +11,6 @@ local function with_opts(o)
         o.silent = true
     end
     return o
-end
-
-local function visual_selection()
-    local _, start_row, start_col = unpack(fn.getpos("'<"))
-    local _, end_row, end_col = unpack(fn.getpos("'>"))
-    local lines = vim.api.nvim_buf_get_lines(0, start_row - 1, end_row, false)
-
-    if #lines == 0 then
-        return ""
-    end
-
-    lines[#lines] = string.sub(lines[#lines], 1, end_col)
-    lines[1] = string.sub(lines[1], start_col)
-
-    return table.concat(lines, "\n")
-end
-
-local function search_visual_selection(backward)
-    local selection = visual_selection()
-    if selection == "" then
-        return
-    end
-
-    vim.fn.setreg("/", vim.fn.escape(selection, [[\/.*$^~[]]))
-    vim.opt.hlsearch = true
-    vim.cmd(backward and "normal! N" or "normal! n")
 end
 
 local root_markers = { ".git", "composer.json", "*.lsn", "go.mod" }
@@ -92,6 +65,11 @@ local function set_project_root()
 end
 
 local function select_range(row, start_col, end_col)
+    -- Leave Visual mode first, otherwise "normal! v" would toggle it off.
+    if vim.fn.mode():match("^[vV\22]") then
+        vim.cmd("normal! \27")
+    end
+
     vim.api.nvim_win_set_cursor(0, { row, start_col - 1 })
     vim.cmd("normal! v")
     vim.api.nvim_win_set_cursor(0, { row, end_col - 1 })
@@ -163,30 +141,21 @@ map(
 )
 
 -- Open the current file in the default program.
-map(
-    "n",
-    "<leader>oo",
-    "<cmd>!open %<CR><CR>",
-    with_opts({ desc = "Open the current file in the default program" })
-)
+map("n", "<leader>oo", function()
+    vim.ui.open(vim.api.nvim_buf_get_name(0))
+end, with_opts({ desc = "Open the current file in the default program" }))
 
 ----------------------------------------------------------------
 -- Diagnostics
 ----------------------------------------------------------------
 
-map(
-    "n",
-    "[d",
-    vim.diagnostic.goto_prev,
-    with_opts({ desc = "Go to previous [d]iagnostic" })
-)
+map("n", "[d", function()
+    vim.diagnostic.jump({ count = -1, float = true })
+end, with_opts({ desc = "Go to previous [d]iagnostic" }))
 
-map(
-    "n",
-    "]d",
-    vim.diagnostic.goto_next,
-    with_opts({ desc = "Go to next [d]iagnostic" })
-)
+map("n", "]d", function()
+    vim.diagnostic.jump({ count = 1, float = true })
+end, with_opts({ desc = "Go to next [d]iagnostic" }))
 
 ----------------------------------------------------------------
 -- File navigation
@@ -206,14 +175,14 @@ map(
 
 -- Reselect visual selection after indenting.
 map(
-    "v",
+    "x",
     "<",
     "<gv",
     with_opts({ desc = "Reselect visual selection after indenting" })
 )
 
 map(
-    "v",
+    "x",
     ">",
     ">gv",
     with_opts({ desc = "Reselect visual selection after indenting" })
@@ -222,7 +191,7 @@ map(
 -- Maintain the cursor position when yanking a visual selection.
 -- http://ddrscott.github.io/blog/2016/yank-without-jank/
 map(
-    "v",
+    "x",
     "y",
     "myy`y",
     with_opts({
@@ -231,7 +200,7 @@ map(
 )
 
 map(
-    "v",
+    "x",
     "Y",
     "myY`y",
     with_opts({
@@ -241,19 +210,11 @@ map(
 
 -- Paste replace visual selection without copying it.
 map(
-    "v",
+    "x",
     "p",
-    '"_dP',
+    "P",
     with_opts({ desc = "Paste replace visual selection without copying it" })
 )
-
-map("x", "*", function()
-    search_visual_selection(false)
-end, with_opts({ desc = "Search for visual selection" }))
-
-map("x", "#", function()
-    search_visual_selection(true)
-end, with_opts({ desc = "Search backward for visual selection" }))
 
 map({ "x", "o" }, "ax", function()
     select_markup_attribute(false)
@@ -305,13 +266,13 @@ map(
     "<cmd>lprevious<CR>",
     with_opts({ desc = "Previous location item" })
 )
+map("n", "]e", "<cmd>lnext<CR>", with_opts({ desc = "Next location item" }))
 map(
     "n",
-    "]e",
-    "<cmd>lnext<CR>",
-    with_opts({ desc = "Next location item" })
+    "<leader>pr",
+    set_project_root,
+    with_opts({ desc = "Set project root" })
 )
-map("n", "<leader>pr", set_project_root, with_opts({ desc = "Set project root" }))
 
 ----------------------------------------------------------------
 -- Insert mode helpers
@@ -362,11 +323,7 @@ vim.keymap.set("t", "<Esc><Esc>", [[<C-\><C-n>]], {
     silent = true,
 })
 
--- Move from terminal mode to windows/tmux panes smoothly
-vim.keymap.set("t", "<C-h>", [[<C-\><C-n><C-w>h]], { silent = true })
-vim.keymap.set("t", "<C-j>", [[<C-\><C-n><C-w>j]], { silent = true })
-vim.keymap.set("t", "<C-k>", [[<C-\><C-n><C-w>k]], { silent = true })
-vim.keymap.set("t", "<C-l>", [[<C-\><C-n><C-w>l]], { silent = true })
+-- <C-h/j/k/l> in terminal mode are mapped by vim-tmux-navigator.lua
 
 ----------------------------------------------------------------
 -- Disable arrow keys

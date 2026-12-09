@@ -19,7 +19,7 @@ return {
             desc = "Multicursor: add cursor up",
         },
         {
-            "gb",
+            "<leader>ma",
             mode = { "n", "x" },
             desc = "Multicursor: select all matches",
         },
@@ -41,7 +41,7 @@ return {
             mc.lineAddCursor(-1)
         end, { desc = "Multicursor: add cursor up" })
 
-        vim.keymap.set({ "n", "x" }, "gb", function()
+        vim.keymap.set({ "n", "x" }, "<leader>ma", function()
             mc.matchAllAddCursors()
         end, { desc = "Multicursor: select all matches" })
 

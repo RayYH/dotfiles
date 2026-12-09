@@ -3,7 +3,7 @@ return {
 
     -- Mason itself must exist, but it will already be in your setup
     dependencies = {
-        "williamboman/mason.nvim",
+        "mason-org/mason.nvim",
     },
 
     -- No need to run this at startup; let it fire once things are settled
@@ -26,12 +26,14 @@ return {
             "black",
             "clang-format",
             "eslint_d",
+            "gofumpt",
             "goimports-reviser",
             "golines",
-            "jq",
             "pint",
             "prettier",
+            "sleek",
             "stylua",
+            "yamlfmt",
 
             -- Debuggers
             "delve",

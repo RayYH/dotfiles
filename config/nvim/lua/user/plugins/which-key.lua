@@ -2,13 +2,8 @@ return {
     "folke/which-key.nvim",
     event = "VeryLazy",
     dependencies = {
-        "echasnovski/mini.icons",
+        "nvim-mini/mini.icons",
     },
-
-    init = function()
-        vim.o.timeout = true
-        vim.o.timeoutlen = 500
-    end,
 
     -- this is passed into which-key.setup()
     opts = {
@@ -28,10 +23,6 @@ return {
 
             { "gc", group = "comment" },
             { "gcc", desc = "Comment current line" },
-            {
-                "gcu",
-                desc = "Uncomment current and adjacent commented lines",
-            },
             {
                 "gcgc",
                 desc = "Uncomment current and adjacent commented lines",
@@ -53,14 +44,14 @@ return {
             -- console / CLI
             { "<leader>c", group = "console/cli" },
             { "<leader>cg", desc = "Open Lazygit" },
-            {
-                "<leader>cc",
-                desc = "Take screenshot (clipboard)",
-            },
-            {
-                "<leader>cs",
-                desc = "Take screenshot (save to filesystem)",
-            },
+            { "<leader>ct", desc = "Toggle terminal" },
+
+            -- LSP (Neovim 0.11+ defaults live under gr*)
+            { "gr", group = "lsp" },
+            { "<leader>e", desc = "Show line diagnostics" },
+            { "<leader>l", group = "lsp" },
+            { "<leader>lr", desc = "Restart LSP" },
+            { "<leader>rn", desc = "Rename symbol" },
 
             -- DAP
             { "<leader>d", group = "debug" },
@@ -118,6 +109,7 @@ return {
 
             -- mode / formatting / treesj
             { "<leader>m", group = "mode" },
+            { "<leader>ma", desc = "Multicursor: select all matches" },
             { "<leader>mj", desc = "Join Treesitter nodes" },
             { "<leader>mm", desc = "Toggle split/join (Treesj)" },
             { "<leader>mp", desc = "Format document" },
@@ -167,21 +159,9 @@ return {
             },
         })
 
-        -- visual-mode codesnap group
+        -- visual-mode codesnap group (mappings live in codesnap.lua)
         wk.add({
-            { "c", group = "codesnap", mode = "x" },
-            {
-                "cc",
-                "<cmd>CodeSnap<CR>",
-                mode = "x",
-                desc = "Save code snapshot to clipboard",
-            },
-            {
-                "cs",
-                "<cmd>CodeSnapSave<CR>",
-                mode = "x",
-                desc = "Save code snapshot to ~/Pictures",
-            },
+            { "<leader>c", group = "codesnap", mode = "x" },
         })
     end,
 }

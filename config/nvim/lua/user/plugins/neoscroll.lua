@@ -11,7 +11,6 @@ return {
         stop_eof = true,
         respect_scrolloff = true,
         cursor_scrolls_alone = true,
-        easing_function = nil, -- e.g. "quadratic" if you want easing
         performance_mode = false,
     },
 }

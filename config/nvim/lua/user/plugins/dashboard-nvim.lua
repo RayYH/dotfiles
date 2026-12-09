@@ -71,8 +71,20 @@ return {
             DashboardFooter = "#6272a4",
         }
 
-        for group, fg in pairs(colors) do
-            api.nvim_set_hl(0, group, { fg = fg })
+        local function set_colors()
+            for group, fg in pairs(colors) do
+                api.nvim_set_hl(0, group, { fg = fg })
+            end
         end
+
+        -- Re-apply after every colorscheme, which clears these groups
+        set_colors()
+        api.nvim_create_autocmd("ColorScheme", {
+            group = api.nvim_create_augroup(
+                "DashboardColors",
+                { clear = true }
+            ),
+            callback = set_colors,
+        })
     end,
 }
