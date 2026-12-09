@@ -101,10 +101,10 @@
             (when my/package-quickstart-needs-refresh
               (package-quickstart-refresh))))
 
-;; -- 1.4 PATH from shell (GUI frames on macOS/Linux) --
+;; -- 1.4 PATH from shell (GUI frames on macOS/Linux, and `emacs --daemon') --
 (use-package exec-path-from-shell
   :demand t
-  :if (memq window-system '(mac ns x))
+  :if (or (memq window-system '(mac ns x)) (daemonp))
   :config
   (exec-path-from-shell-initialize))
 
@@ -113,12 +113,23 @@
 ;; 2. UI & Appearance
 ;; ============================================================
 
+;; -- 2.0 GUI-only setup that also works under `emacs --daemon' --
+;; A daemon starts without a graphical frame, so `display-graphic-p' is nil
+;; during init.  Defer GUI-only setup to each new client frame instead.
+(defun my/with-graphic-frame (fn)
+  "Call FN now when the selected frame is graphical.
+Under a daemon, call FN whenever a graphical client frame is created."
+  (if (daemonp)
+      (add-hook 'server-after-make-frame-hook
+                (lambda () (when (display-graphic-p) (funcall fn))))
+    (when (display-graphic-p)
+      (funcall fn))))
+
 ;; -- 2.1 Frame chrome (early-init also disables these to avoid flash) --
 (menu-bar-mode 0)
 (tool-bar-mode 0)
 (scroll-bar-mode 0)
-(setq inhibit-startup-screen t
-      frame-title-format '("%b  ·  Emacs")
+(setq frame-title-format '("%b  ·  Emacs")
       ring-bell-function #'ignore
       use-dialog-box nil
       use-file-dialog nil
@@ -152,13 +163,14 @@
   (doom-modeline-buffer-state-icon t))
 
 ;; -- 2.4 Fonts (use `fc-list : family | sort -u' to view available fonts) --
-(when (display-graphic-p)
-  (set-face-attribute 'default nil
-                      :family "IntelOne Mono"
-                      :weight 'light
-                      :height 135)
-  (set-face-attribute 'fixed-pitch nil :family "IntelOne Mono")
-  (set-face-attribute 'variable-pitch nil :family "Inter" :height 1.0))
+(my/with-graphic-frame
+ (lambda ()
+   (set-face-attribute 'default nil
+                       :family "IntelOne Mono"
+                       :weight 'light
+                       :height 135)
+   (set-face-attribute 'fixed-pitch nil :family "IntelOne Mono")
+   (set-face-attribute 'variable-pitch nil :family "Inter" :height 1.0)))
 
 ;; -- 2.5 Line numbers (code only) --
 ;; Line numbers are useful for code review and diagnostics, but visual noise
@@ -198,8 +210,7 @@
 
 (use-package spacious-padding
   :demand t
-  :if (display-graphic-p)
-  :init (spacious-padding-mode 1)
+  :init (my/with-graphic-frame (lambda () (spacious-padding-mode 1)))
   :custom
   (spacious-padding-widths
    '( :internal-border-width 12
@@ -350,11 +361,14 @@
          ("C-c r"   . consult-recent-file)
          ("C-c h a" . consult-org-agenda)
          ("C-c h h" . consult-org-heading))
-  :config
-  (setq consult-narrow-key "<")
+  :init
   ;; Show xref results (references, apropos, …) through the consult UI.
+  ;; Set in :init (`consult-xref' is autoloaded) so the first M-. already
+  ;; uses it, rather than only after some other consult command loaded consult.
   (setq xref-show-xrefs-function       #'consult-xref
-        xref-show-definitions-function #'consult-xref))
+        xref-show-definitions-function #'consult-xref)
+  :config
+  (setq consult-narrow-key "<"))
 
 (use-package consult-dir
   :bind (("C-x C-d" . consult-dir)
@@ -362,9 +376,9 @@
          ("C-x C-d" . consult-dir)
          ("C-x C-j" . consult-dir-jump-file)))
 
+;; Safe in terminal frames too: it falls back to the plain vertico UI there.
 (use-package vertico-posframe
   :demand t
-  :if (display-graphic-p)
   :after vertico
   :init (vertico-posframe-mode 1)
   :custom
@@ -548,6 +562,7 @@
   :init (corfu-history-mode 1))
 
 (use-package nerd-icons-corfu
+  :demand t
   :after (corfu nerd-icons)
   :config
   (add-to-list 'corfu-margin-formatters #'nerd-icons-corfu-formatter))
@@ -585,6 +600,18 @@
       (eglot-ensure)
     (message "C/C++ LSP disabled: install clangd and reopen this buffer.")))
 
+(defun my/cmake-eglot-ensure ()
+  "Start Eglot for CMake when `cmake-language-server' is available."
+  (if (executable-find "cmake-language-server")
+      (eglot-ensure)
+    (message "CMake LSP disabled: install cmake-language-server and reopen this buffer.")))
+
+(defun my/protobuf-eglot-ensure ()
+  "Start Eglot for Protocol Buffers when `protols' is available."
+  (if (executable-find "protols")
+      (eglot-ensure)
+    (message "Protobuf LSP disabled: install protols and reopen this buffer.")))
+
 (defun my/eglot-format-buffer-when-managed ()
   "Format current buffer with Eglot when it is managed by a server."
   (when (eglot-managed-p)
@@ -620,13 +647,12 @@
               ("C-c l i" . eglot-find-implementation)
               ("C-c l t" . eglot-find-typeDefinition))
   :config
+  ;; :size 0 disables jsonrpc event logging — large perf win for chatty servers.
   (setq eglot-events-buffer-config '(:size 0 :format full)
         eglot-autoshutdown   t
         eglot-sync-connect   0
         eglot-extend-to-xref t)
-  (add-to-list 'eglot-server-programs '(protobuf-mode . ("protols")))
-  ;; Disable jsonrpc event logging — large perf win for chatty servers.
-  (fset #'jsonrpc--log-event #'ignore))
+  (add-to-list 'eglot-server-programs '(protobuf-mode . ("protols"))))
 
 (use-package consult-eglot
   :after eglot
@@ -645,27 +671,19 @@
 ;; 9. Language Support
 ;; ============================================================
 
-;; -- 9.1 Tree-sitter grammars + remaps (Emacs 29+) --
-;;       Run `M-x my/install-treesit-grammars' once on a new machine.
-(setq treesit-language-source-alist
-      '((bash       "https://github.com/tree-sitter/tree-sitter-bash")
-        (c          "https://github.com/tree-sitter/tree-sitter-c")
-        (cpp        "https://github.com/tree-sitter/tree-sitter-cpp")
-        (c-sharp    "https://github.com/tree-sitter/tree-sitter-c-sharp")
-        (cmake      "https://github.com/uyha/tree-sitter-cmake")
-        (css        "https://github.com/tree-sitter/tree-sitter-css")
-        (dockerfile "https://github.com/camdencheek/tree-sitter-dockerfile")
-        (go         "https://github.com/tree-sitter/tree-sitter-go")
-        (html       "https://github.com/tree-sitter/tree-sitter-html")
-        (java       "https://github.com/tree-sitter/tree-sitter-java")
-        (javascript "https://github.com/tree-sitter/tree-sitter-javascript" "master" "src")
-        (json       "https://github.com/tree-sitter/tree-sitter-json")
-        (python     "https://github.com/tree-sitter/tree-sitter-python")
-        (rust       "https://github.com/tree-sitter/tree-sitter-rust")
-        (toml       "https://github.com/tree-sitter/tree-sitter-toml")
-        (tsx        "https://github.com/tree-sitter/tree-sitter-typescript" "master" "tsx/src")
-        (typescript "https://github.com/tree-sitter/tree-sitter-typescript" "master" "typescript/src")
-        (yaml       "https://github.com/tree-sitter-grammars/tree-sitter-yaml")))
+;; -- 9.1 Tree-sitter grammars + remaps --
+;;       Emacs 31 tree-sitter modes register pinned, tested grammar recipes
+;;       in `treesit-language-source-alist' and offer to install a missing
+;;       grammar on first use (`treesit-auto-install-grammar' is `ask').
+;;       No hand-kept URL list: unpinned grammars from master can break the
+;;       modes' font-lock and indent queries.
+;;       `M-x my/install-treesit-grammars' installs everything up front on a
+;;       new machine; `C-u' reinstalls (e.g. after upgrading Emacs).
+(defvar my/treesit-mode-libraries
+  '(c-ts-mode cmake-ts-mode csharp-mode css-mode dockerfile-ts-mode
+    go-ts-mode html-ts-mode java-ts-mode js json-ts-mode python
+    rust-ts-mode sh-script toml-ts-mode typescript-ts-mode yaml-ts-mode)
+  "Libraries whose tree-sitter modes register the grammars used here.")
 
 (setq major-mode-remap-alist
       '((c-mode          . c-ts-mode)
@@ -678,11 +696,16 @@
         (json-mode       . json-ts-mode)
         (python-mode     . python-ts-mode)))
 
-(defun my/install-treesit-grammars ()
-  "Install all tree-sitter grammars in `treesit-language-source-alist'."
-  (interactive)
-  (dolist (lang (mapcar #'car treesit-language-source-alist))
-    (unless (treesit-language-available-p lang)
+(defun my/install-treesit-grammars (&optional reinstall)
+  "Install the grammars registered by `my/treesit-mode-libraries'.
+Uses each mode's pinned recipe.  With prefix argument REINSTALL, rebuild
+grammars that are already installed as well."
+  (interactive "P")
+  (require 'treesit)
+  (dolist (lib my/treesit-mode-libraries)
+    (require lib nil t))
+  (dolist (lang (delete-dups (mapcar #'car treesit-language-source-alist)))
+    (when (or reinstall (not (treesit-language-available-p lang)))
       (treesit-install-language-grammar lang))))
 
 ;; -- 9.2 C / C++  (requires: clangd) --
@@ -699,12 +722,7 @@
 ;;       `cmake-ts-mode' is built into Emacs 29+ and handles both
 ;;       CMakeLists.txt and *.cmake files.  Install its grammar with
 ;;       `my/install-treesit-grammars' for syntax-aware highlighting.
-(defun my/cmake-eglot-ensure ()
-  "Start Eglot for CMake when `cmake-language-server' is available."
-  (if (executable-find "cmake-language-server")
-      (eglot-ensure)
-    (message "CMake LSP disabled: install cmake-language-server and reopen this buffer.")))
-
+;;       Eglot is started via `my/cmake-eglot-ensure' (section 8.4).
 (use-package cmake-ts-mode
   :ensure nil
   :mode (("\\(?:CMakeLists\\.txt\\|\\.cmake\\)\\'" . cmake-ts-mode))
@@ -858,12 +876,7 @@
               ("C-c l f" . json-pretty-print-buffer)))
 
 ;; -- 9.16 Protocol Buffers  (requires: cargo install protols) --
-(defun my/protobuf-eglot-ensure ()
-  "Start Eglot for Protocol Buffers when `protols' is available."
-  (if (executable-find "protols")
-      (eglot-ensure)
-    (message "Protobuf LSP disabled: install protols and reopen this buffer.")))
-
+;;        Eglot is started via `my/protobuf-eglot-ensure' (section 8.4).
 (use-package protobuf-mode
   :mode "\\.proto\\'")
 
@@ -977,6 +990,7 @@
         (:results . "output")))
 
 (use-package ob-php
+  :demand t
   :after org
   :config
   (org-babel-do-load-languages
@@ -1158,7 +1172,7 @@
 ;; ============================================================
 ;; 14. Misc Commands
 ;; ============================================================
-;; (See `my/run-current-lua-file' in section 9.8 and helpers in section 12.)
+;; (See `my/run-current-lua-file' in section 9.9 and helpers in section 12.)
 
 (defun my/back-to-indentation-if-any ()
   "Jump to the first non-blank character of the current line.

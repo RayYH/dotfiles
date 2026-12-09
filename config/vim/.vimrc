@@ -23,7 +23,6 @@ set scrolloff=8
 set sidescrolloff=8
 set splitbelow
 set splitright
-set clipboard=unnamedplus
 set mouse=a
 set confirm
 set nowrap
@@ -45,6 +44,9 @@ silent! set list
 silent! set listchars=tab:▸\ ,trail:·,nbsp:␣
 silent! set signcolumn=yes
 silent! set termguicolors
+" System clipboard: `unnamed` is the macOS/Windows clipboard, `unnamedplus`
+" the X11/Wayland one.  silent! covers Vim builds without +clipboard.
+silent! set clipboard=unnamed,unnamedplus
 silent! set undofile
 silent! set undodir=$HOME/.vim/undo//
 silent! call mkdir($HOME . '/.vim/undo', 'p')
@@ -54,8 +56,14 @@ silent! colorscheme tokyonight-night
 
 " === Mappings ===
 
-" Clear search highlighting.
-nnoremap <Esc> :nohlsearch<CR>
+" Clear search highlighting.  Mapping <Esc> is fine in IdeaVim, but in
+" terminal Vim it breaks escape-prefixed key codes (arrows, terminal replies),
+" so plain Vim uses <C-l> (redraw) instead.
+if has('ide')
+  nnoremap <Esc> :nohlsearch<CR>
+else
+  nnoremap <silent> <C-l> :nohlsearch<CR><C-l>
+endif
 
 " Reselect visual selection after indenting.
 vnoremap < <gv
@@ -69,8 +77,13 @@ vnoremap Y myY`y
 nnoremap <expr> k (v:count == 0 ? 'gk' : 'k')
 nnoremap <expr> j (v:count == 0 ? 'gj' : 'j')
 
-" Paste over selection without yanking the replaced text.
-vnoremap p "_dP
+" Paste over selection without yanking the replaced text.  Vim 9 has this
+" built in as visual P; the "_dP fallback misplaces text at end of line.
+if !has('ide') && has('patch-8.2.4242')
+  xnoremap p P
+else
+  vnoremap p "_dP
+endif
 
 " Easy insertion of a trailing ; or , from insert mode.
 inoremap ;; <Esc>A;<Esc>

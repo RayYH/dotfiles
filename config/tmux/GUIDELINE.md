@@ -33,9 +33,9 @@ To send the prefix through to a nested tmux session, double-tap it: `Ctrl+Space 
 |------|--------|
 | `<P> c` | New window (in current pane's path) |
 | `<P> F` | New window running the `t` command (repeatable) |
-| `<P> D` | New window opened at `~/Code/rayyh/dotfiles` (repeatable) |
-| `<P> n` / `<P> p` | Next / previous window (repeatable) |
-| `<P> Ctrl+n` / `<P> Ctrl+p` | Same as above — lets you hold `Ctrl` and tap n/p |
+| `<P> D` | New window opened at `~/Code/github.com/rayyh/dotfiles` (repeatable) |
+| `<P> n` | Next window (repeatable) — `<P> p` is paste, see Buffers |
+| `<P> Ctrl+n` / `<P> Ctrl+p` | Next / previous window — lets you hold `Ctrl` and tap n/p |
 | `Ctrl+h` / `Ctrl+l` (after `<P>`) | Previous / next window (repeatable) |
 | `<P> Space` | Toggle between the two most recent windows |
 
@@ -46,7 +46,6 @@ To send the prefix through to a nested tmux session, double-tap it: `Ctrl+Space 
 | `<P> >` | Swap current window one position to the right and follow it |
 | `<P> <` | Swap current window one position to the left and follow it |
 | `<P> N` | Same as `>` (repeatable) |
-| `<P> P` | Same as `<` (repeatable) |
 
 ## Panes
 
@@ -139,7 +138,7 @@ Standard vi motions (`h j k l w b 0 $ / ?` etc.) also work.
 Prefix:           Ctrl+Space
 Reload config:    <P> r
 New window:       <P> c          New split:       <P> | or <P> -
-Next/prev window: <P> n / p      Last window:     <P> Space
+Next/prev window: <P> C-n / C-p  Last window:     <P> Space
 Move pane:        Ctrl+h/j/k/l   (vim-aware, no prefix)
 Copy mode:        <P> Enter      Select / copy:   v ... y
 Paste:            <P> p

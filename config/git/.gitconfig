@@ -40,9 +40,9 @@
     # Find commits by commit message.
     fm = "!f() { git log --pretty=format:'%C(yellow)%h  %Cblue%ad  %Creset%s%Cgreen  [%cn] %Cred%d' --decorate --date=short --grep=$1; }; f"
     # Remove branches that have already been merged with main. a.k.a. ‘delete merged’
-    dm = "!git branch --merged | grep -v '\\*' | xargs -n 1 git branch -d"
-    # diff use kitty tool
-    dif ="!git difftool --no-symlinks --dir-diff"
+    dm = "!git branch --merged | grep -vE '^[*+]|^[[:space:]]*(main|master)$' | xargs -n 1 git branch -d"
+    # Diff the whole tree side by side in kitty (`kitten diff`, see [difftool "kitty"]).
+    dif = "!git difftool --no-symlinks --dir-diff"
     # List contributors with number of commits.
     contributors = shortlog --summary --numbered
     # Show the user name and user email for the current repository.
@@ -57,9 +57,9 @@
     sort = -committerdate
 
 [core]
-    # Use custom `.gitignore` and `.gitattributes`.
+    # Use custom `.gitignore`. Attributes come from git's default location,
+    # ~/.config/git/attributes (see config/git/attributes).
     excludesfile = ~/.gitignore
-    attributesfile = ~/.gitattributes
     # Treat spaces before tabs and all kinds of trailing whitespace as an error.
     # [default] trailing-space: looks for spaces at the end of a line
     # [default] space-before-tab: looks for spaces before tabs at the beginning of a line
@@ -69,12 +69,13 @@
     trustctime = false
     # Prevent showing files whose names contain non-ASCII symbols as unversioned.
     # http://michael-kuehnel.de/git/2014/11/21/git-mac-osx-and-german-umlaute.html
-    precomposeunicode = false
+    precomposeunicode = true
     # Speed up commands involving untracked files such as `git status`.
     # https://git-scm.com/docs/git-update-index#_untracked_cache
     untrackedCache = true
     # editor
     editor = vim
+    pager = delta
 
 [color]
     ui = auto
@@ -102,18 +103,35 @@
 [diff]
     # Detect copies as well as renames.
     renames = copies
+    colorMoved = default
+    # `git difftool` / `git dif` open in kitty's side-by-side diff kitten.
+    tool = kitty
+    guitool = kitty.gui
+
+[difftool]
+    prompt = false
+    trustExitCode = true
+
+[difftool "kitty"]
+    cmd = kitten diff $LOCAL $REMOTE
+
+[difftool "kitty.gui"]
+    # Opens a new kitty window, so it also works from outside kitty.
+    cmd = kitty kitten diff $LOCAL $REMOTE
 
 [diff "bin"]
-    # Use `hexdump` to diff binary files.
+    # Use `hexdump` to diff files marked `diff=bin` in the attributes file.
     textconv = hexdump -v -C
 
 [help]
-    # Automatically correct and execute mistyped commands.
-    autocorrect = 1
+    # Suggest the corrected command for a typo and ask before running it.
+    autocorrect = prompt
 
 [merge]
     # Include summaries of merged commits in newly created merge commit messages
     log = true
+    # Like diff3 (shows the base) but trims lines common to both sides.
+    conflictstyle = zdiff3
 
 [push]
     # https://git-scm.com/docs/git-config#git-config-pushdefault
@@ -126,7 +144,7 @@
     pushInsteadOf = "github:"
     pushInsteadOf = "git://github.com/"
 
-[url "git://github.com/"]
+[url "https://github.com/"]
     insteadOf = "github:"
 
 [url "git@gist.github.com:"]
@@ -134,7 +152,7 @@
     pushInsteadOf = "gist:"
     pushInsteadOf = "git://gist.github.com/"
 
-[url "git://gist.github.com/"]
+[url "https://gist.github.com/"]
     insteadOf = "gist:"
 
 [init]
@@ -143,18 +161,9 @@
 [pull]
     rebase = true
 
-[core]
-    pager = delta
-
 [interactive]
     diffFilter = delta --color-only
 
 [delta]
     navigate = true
-
-[merge]
-    conflictstyle = diff3
-
-[diff]
-    colorMoved = default
 

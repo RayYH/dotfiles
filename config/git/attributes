@@ -1,0 +1,5 @@
+# Global git attributes, read from git's default location
+# ~/.config/git/attributes (no core.attributesFile needed).
+
+# Show a hexdump diff for opaque binary blobs (driver: [diff "bin"] in .gitconfig).
+*.bin diff=bin
