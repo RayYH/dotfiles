@@ -32,6 +32,9 @@ PATH=$(getconf PATH)
 [ -d "$HOME/.deno/bin" ] && PATH="$HOME/.deno/bin:$PATH"                                                             # deno
 [ -d "$HOME/.local/bin" ] && PATH="$HOME/.local/bin:$PATH"
 [ -d "${GOPATH:-$HOME/go}/bin" ] && PATH="${GOPATH:-$HOME/go}/bin:$PATH"                                             # go
+[ -d "/usr/lib/wsl/lib" ] && PATH="/usr/lib/wsl/lib/:$PATH"                                                          # nvidia-smi in WSL
+
+
 
 # Ubuntu path
 [ -d "/sbin" ] && PATH="/sbin:$PATH"
