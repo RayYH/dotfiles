@@ -181,7 +181,9 @@ __install_shell
 # ============================================================
 
 __install_shell_tools() {
-    __echo "Step $step: Installing shell tools (starship, zoxide, yazi, bat, direnv)..."
+    __echo "Step $step: Installing shell and development tools..."
+    # shellcheck disable=SC2086
+    $PKG bash-completion fd fzf rsync tree vim shellcheck shfmt cmake ninja
 
     mkdir -p "${HOME}/.local/bin"
 
@@ -271,13 +273,13 @@ __install_fonts() {
 __install_fonts
 
 # ============================================================
-# Git tools: git-delta
+# Git tools: gh, git-lfs, git-delta
 # ============================================================
 
 __install_git_tools() {
-    __echo "Step $step: Installing git tools (git-delta)..."
+    __echo "Step $step: Installing git tools (gh, git-lfs, git-delta)..."
     # shellcheck disable=SC2086
-    $PKG git-delta
+    $PKG github-cli git-lfs git-delta
     __next_step
 }
 __install_git_tools

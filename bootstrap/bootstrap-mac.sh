@@ -183,13 +183,13 @@ function __formulas() {
     __echo "Step $step: install formulas"
     declare -a frs=(
         "ack"               # https://beyondgrep.com
-        "bash-completion@2"
         "bat"               # https://github.com/sharkdp/bat
         "cmake"
         "coreutils"
         "composer"
         "dive"
         "fastfetch"
+        "fd"
         "ffmpeg"
         "findutils"
         "fzf"
@@ -235,10 +235,13 @@ function __formulas() {
         "terminal-notifier"
         "tmux"
         "tree"
+        "tree-sitter-cli"
         "unzip"
+        "uv"
         "vim"
         "websocat"
         "wget"
+        "yazi"
         "zenith"
         "zoxide"
         "protobuf"
@@ -250,6 +253,22 @@ function __formulas() {
     __done "$((step++))"
 }
 __formulas
+
+function __install_web_dev() {
+    __echo "Step $step: Installing web dev (nvm + Node.js 24)..."
+    export NVM_DIR="$HOME/.nvm"
+    if [[ ! -s "$NVM_DIR/nvm.sh" ]]; then
+        curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | PROFILE=/dev/null bash
+    fi
+    # shellcheck disable=SC1091
+    . "$NVM_DIR/nvm.sh"
+    if ! nvm ls 24 &>/dev/null; then
+        nvm install 24
+    fi
+    nvm use 24
+    __done "$((step++))"
+}
+__install_web_dev
 
 function __ai_code_tools() {
     __echo "Step $step: install AI coding tools"

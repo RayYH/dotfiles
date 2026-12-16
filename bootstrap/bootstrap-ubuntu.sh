@@ -164,7 +164,16 @@ __install_shell
 # ============================================================
 
 __install_shell_tools() {
-    __echo "Step $step: Installing shell tools (starship, zoxide, yazi, bat, direnv)..."
+    __echo "Step $step: Installing shell and development tools..."
+    $SUDO apt-get install -y bash-completion fd-find fzf rsync tree vim shellcheck shfmt cmake ninja-build
+
+    # Ubuntu ships fd as fdfind. Keep any existing fd installation intact.
+    local bin_dir="$HOME/.local/bin"
+    if [[ $EUID -eq 0 ]]; then bin_dir=/usr/local/bin; fi
+    if ! __command_exists fd && [[ ! -e "$bin_dir/fd" && ! -L "$bin_dir/fd" ]]; then
+        mkdir -p "$bin_dir"
+        ln -s /usr/bin/fdfind "$bin_dir/fd"
+    fi
 
     mkdir -p "${HOME}/.local/bin"
 
@@ -228,6 +237,31 @@ __install_shell_tools() {
     __next_step
 }
 __install_shell_tools
+
+# ============================================================
+# Git tools: gh, git-lfs, git-delta
+# ============================================================
+
+__install_git_tools() {
+    __echo "Step $step: Installing git tools (gh, git-lfs, git-delta)..."
+    $SUDO apt-get install -y gh git-lfs
+    if apt-cache show git-delta >/dev/null 2>&1; then
+        $SUDO apt-get install -y git-delta
+    elif ! __command_exists delta; then
+        # Older Ubuntu releases lack git-delta in the archive.
+        local version arch tmp
+        version="$(__gh_latest dandavison/delta)"
+        arch="$(dpkg --print-architecture)"
+        tmp="$(mktemp -d)"
+        curl -fsSL "https://github.com/dandavison/delta/releases/download/${version}/git-delta_${version}_${arch}.deb" \
+            -o "$tmp/delta.deb"
+        dpkg-deb -x "$tmp/delta.deb" "$tmp"
+        __install_bin "$tmp/usr/bin/delta"
+        rm -rf "$tmp"
+    fi
+    __next_step
+}
+__install_git_tools
 
 # ============================================================
 # System info: fastfetch
@@ -568,7 +602,10 @@ __install_lua_dev
 
 __install_neovim() {
     __echo "Step $step: Installing Neovim + dependencies..."
-    $SUDO apt-get install -y neovim ripgrep fzf
+    $SUDO apt-get install -y neovim ripgrep
+    if ! __command_exists tree-sitter; then
+        npm install -g tree-sitter-cli
+    fi
     __next_step
 }
 __install_neovim
