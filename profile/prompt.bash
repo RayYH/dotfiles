@@ -69,6 +69,7 @@ if tput setaf 1 &>/dev/null; then
   orange=$(tput setaf 166)
   purple=$(tput setaf 125)
   red=$(tput setaf 124)
+  redBg=$(tput setab 1)
   violet=$(tput setaf 61)
   white=$(tput setaf 15)
   yellow=$(tput setaf 136)
@@ -82,6 +83,7 @@ else
   orange="\e[1;33m"
   purple="\e[1;35m"
   red="\e[1;31m"
+  redBg="\e[41m"
   violet="\e[1;35m"
   white="\e[1;37m"
   yellow="\e[1;33m"
@@ -94,23 +96,40 @@ else
   userStyle="${cyan}"
 fi
 
+# Detect SSH sessions (including inside tmux where SSH_TTY may be unset).
+is_ssh=0
+if [[ -n "${SSH_CONNECTION:-}${SSH_CLIENT:-}${SSH_TTY:-}" ]]; then
+  is_ssh=1
+fi
+
 # Highlight the hostname when connected via SSH.
-if [[ "${SSH_TTY}" ]]; then
-  hostStyle="${bold}${red}"
+if [[ "$is_ssh" -eq 1 ]]; then
+  hostStyle="${redBg}${white}"
 else
   hostStyle="${cyan}"
 fi
 
 # Set the terminal title and prompt.
-PS1="\[\033]0;\W\007\]"
+if [[ "$is_ssh" -eq 1 ]]; then
+  PS1="\[\033]0;\h:\W\007\]"
+else
+  PS1="\[\033]0;\W\007\]"
+fi
 PS1+="\[${bold}\]\n"
+if [[ "$is_ssh" -eq 1 ]]; then
+  PS1+="\[${redBg}${white}\] SSH \[${reset}${bold}\] "
+fi
 # conda
 if [ -n "${CONDA_DEFAULT_ENV}" ]; then
   PS1+="\[${yellow}\](\$(basename \$CONDA_DEFAULT_ENV)) "
 fi
 PS1+="\[${userStyle}\]\u"
 PS1+="\[${white}\] at "
-PS1+="\[${hostStyle}\]\h"
+if [[ "$is_ssh" -eq 1 ]]; then
+  PS1+="\[${hostStyle}\] \h \[${reset}${bold}\]"
+else
+  PS1+="\[${hostStyle}\]\h"
+fi
 PS1+="\[${white}\] in "
 PS1+="\[${green}\]\w"
 PS1+="\$(prompt_git \"\[${white}\] on \[${violet}\]\" \"\[${blue}\]\")"
