@@ -28,3 +28,4 @@ config/git/attributes             -> ~/.config/git/attributes
 config/git/.gitconfig             -> ~/.gitconfig copy
 scripts/t                         -> ~/.local/bin/t
 scripts/u                         -> ~/.local/bin/u
+scripts/mac-fix                   -> ~/.local/bin/mac-fix

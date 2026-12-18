@@ -15,6 +15,7 @@
 *.sublime-workspace
 !.gitkeep
 .DS_Store
+.metadata_never_index
 /.vscode
 /output
 *.local.yml

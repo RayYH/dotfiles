@@ -1,0 +1,314 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# mac-fix: Quick diagnostics & fixes for macOS UI/Spotlight slowdowns
+#   1. Restart hung/bloated CursorUIViewService (fixes input/cursor UI lag)
+#   2. Exclude heavy caches and dev build/dependency dirs from Spotlight indexing
+
+DRY_RUN=0
+VERBOSE=0
+
+log() {
+    printf '[%s] %s\n' "$(date '+%H:%M:%S')" "$*"
+}
+
+warn() {
+    printf '[%s] WARN: %s\n' "$(date '+%H:%M:%S')" "$*" >&2
+}
+
+die() {
+    printf 'ERROR: %s\n' "$*" >&2
+    exit 1
+}
+
+usage() {
+    cat <<'EOF'
+Usage: mac-fix [options] [command] [paths...]
+
+Commands:
+  all                Run both `ui` and `spotlight` (default)
+  ui                 Check and restart CursorUIViewService
+  spotlight [dirs]   Add .metadata_never_index to caches and dev dependency dirs
+                     (defaults to ~/Code plus common user cache/toolchain dirs)
+  status             Show current CPU/RAM of key UI, Spotlight, Time Machine, and disk
+
+Options:
+  -n, --dry-run      Preview actions without killing processes or creating files
+  -v, --verbose      Print every matched directory
+  -h, --help         Show this help message
+EOF
+}
+
+require_macos() {
+    if [[ "$(uname -s)" != "Darwin" ]]; then
+        die "mac-fix only supports macOS."
+    fi
+}
+
+format_kb() {
+    local kb=${1:-0}
+    awk -v kb="$kb" 'BEGIN {
+        if (kb >= 1048576) printf "%.1f GB", kb / 1048576;
+        else if (kb >= 1024) printf "%.1f MB", kb / 1024;
+        else printf "%d KB", kb;
+    }'
+}
+
+print_proc_stats() {
+    local label=$1
+    local pattern=$2
+    local rows
+    rows=$(ps -axo pid,pcpu,rss,comm | awk -v pat="$pattern" '$4 ~ pat {print $1, $2, $3}')
+    if [[ -z "$rows" ]]; then
+        printf '  %-22s not running\n' "$label"
+        return 0
+    fi
+    while read -r pid cpu rss; do
+        printf '  %-22s pid=%-6s cpu=%5s%%  mem=%s\n' \
+            "$label" "$pid" "$cpu" "$(format_kb "$rss")"
+    done <<<"$rows"
+}
+
+cmd_status() {
+    log "System overview:"
+    printf '  Load average: %s\n' "$(uptime | sed 's/.*load averages: //')"
+    printf '  Root disk:    %s\n' "$(df -h / | awk 'NR==2 {printf "%s used / %s (%s), %s free", $3, $2, $5, $4}')"
+
+    log "Key processes:"
+    print_proc_stats "CursorUIViewService" '/CursorUIViewService$'
+    print_proc_stats "WindowServer" '/WindowServer$'
+    print_proc_stats "mds_stores" '/mds_stores$'
+    print_proc_stats "corespotlightd" '/corespotlightd$'
+    print_proc_stats "visualintelligenced" '/visualintelligenced$'
+    print_proc_stats "backupd (TimeMachine)" '/backupd$'
+
+    local tm_running
+    tm_running=$(tmutil status 2>/dev/null | awk -F' = ' '/Running =/ {gsub(/;/, "", $2); print $2}' || true)
+    if [[ "$tm_running" == "1" ]]; then
+        local tm_pct
+        tm_pct=$(tmutil status 2>/dev/null | awk -F' = ' '/"_raw_Percent" =/ {gsub(/[";]/, "", $2); printf "%.1f%%", $2 * 100}' || true)
+        printf '  Time Machine:         backing up (%s)\n' "${tm_pct:-in progress}"
+    else
+        printf '  Time Machine:         idle\n'
+    fi
+}
+
+cmd_ui() {
+    log "Checking CursorUIViewService..."
+    local pids
+    pids=$(ps -axo pid,pcpu,rss,comm | awk '/\/CursorUIViewService$/ {print $1}')
+
+    if [[ -z "$pids" ]]; then
+        log "CursorUIViewService is not currently running (nothing to restart)."
+        return 0
+    fi
+
+    print_proc_stats "CursorUIViewService" '/CursorUIViewService$'
+
+    local pid
+    for pid in $pids; do
+        if [[ "$DRY_RUN" -eq 1 ]]; then
+            log "[dry-run] Would terminate CursorUIViewService (pid=$pid); launchd will respawn it on demand."
+        else
+            kill "$pid" 2>/dev/null || true
+            log "Terminated CursorUIViewService (pid=$pid); macOS will respawn it cleanly when needed."
+        fi
+    done
+}
+
+mark_noindex() {
+    local dir=$1
+    local always_log=${2:-0}
+    local marker="${dir}/.metadata_never_index"
+
+    if [[ ! -d "$dir" ]]; then
+        return 0
+    fi
+
+    if [[ -e "$marker" ]]; then
+        SKIPPED_COUNT=$((SKIPPED_COUNT + 1))
+        return 0
+    fi
+
+    if [[ ! -w "$dir" ]]; then
+        READONLY_DIRS+=("$dir")
+        return 0
+    fi
+
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+        if [[ "$VERBOSE" -eq 1 || "$always_log" -eq 1 ]]; then
+            log "[dry-run] Would create ${marker}"
+        fi
+    else
+        : >"$marker"
+        if [[ "$VERBOSE" -eq 1 || "$always_log" -eq 1 ]]; then
+            log "Excluded from Spotlight: ${dir}"
+        fi
+    fi
+    ADDED_COUNT=$((ADDED_COUNT + 1))
+}
+
+cmd_spotlight() {
+    local scan_roots=("$@")
+    local include_default_caches=0
+
+    if [[ ${#scan_roots[@]} -eq 0 ]]; then
+        include_default_caches=1
+        if [[ -d "${HOME}/Code" ]]; then
+            scan_roots=("${HOME}/Code")
+        fi
+    fi
+
+    ADDED_COUNT=0
+    SKIPPED_COUNT=0
+    READONLY_DIRS=()
+
+    if [[ "$include_default_caches" -eq 1 ]]; then
+        log "Checking common toolchain/container/cache directories..."
+        local static_dirs=(
+            "${HOME}/.cache"
+            "${HOME}/.cargo"
+            "${HOME}/.docker"
+            "${HOME}/.gradle"
+            "${HOME}/.m2"
+            "${HOME}/.npm"
+            "${HOME}/.pnpm-store"
+            "${HOME}/.orbstack"
+            "${HOME}/.local/share/uv"
+            "${HOME}/.local/share/mise"
+            "${HOME}/go/pkg"
+            "${HOME}/miniforge3"
+            "${HOME}/OrbStack"
+            "${HOME}/Library/Caches"
+            "${HOME}/Library/Developer/Xcode/DerivedData"
+            "${HOME}/Library/Developer/CoreSimulator"
+        )
+        local d
+        for d in "${static_dirs[@]}"; do
+            mark_noindex "$d" 1
+        done
+    fi
+
+    local root
+    for root in ${scan_roots[@]+"${scan_roots[@]}"}; do
+        if [[ ! -d "$root" ]]; then
+            warn "Scan root does not exist, skipping: $root"
+            continue
+        fi
+
+        log "Scanning dev artifact directories under ${root}..."
+        while IFS= read -r -d '' match; do
+            local base parent
+            base=$(basename "$match")
+            parent=$(dirname "$match")
+
+            # Avoid false positives on generic "target" directories unless a Rust/Maven project
+            if [[ "$base" == "target" ]]; then
+                if [[ ! -f "${parent}/Cargo.toml" && ! -f "${parent}/pom.xml" ]]; then
+                    continue
+                fi
+            fi
+
+            mark_noindex "$match" 0
+        done < <(
+            find "$root" \
+                -name .git -type d -prune -o \
+                \( \
+                    -name node_modules -o \
+                    -name .pnpm-store -o \
+                    -name .venv -o \
+                    -name venv -o \
+                    -name .gradle -o \
+                    -name Pods -o \
+                    -name DerivedData -o \
+                    -name .next -o \
+                    -name .nuxt -o \
+                    -name .turbo -o \
+                    -name .parcel-cache -o \
+                    -name .svelte-kit -o \
+                    -name .terraform -o \
+                    -name .dart_tool -o \
+                    -name __pycache__ -o \
+                    -name .pytest_cache -o \
+                    -name .mypy_cache -o \
+                    -name .ruff_cache -o \
+                    -name target \
+                \) -type d -prune -print0 2>/dev/null
+        )
+    done
+
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+        log "Spotlight dry-run summary: ${ADDED_COUNT} would be marked, ${SKIPPED_COUNT} already excluded."
+    else
+        log "Spotlight summary: ${ADDED_COUNT} newly marked, ${SKIPPED_COUNT} already excluded."
+    fi
+
+    if [[ ${#READONLY_DIRS[@]} -gt 0 ]]; then
+        warn "Skipped read-only/virtual directories (add them manually in System Settings -> Spotlight -> Search Privacy if needed):"
+        local rd
+        for rd in "${READONLY_DIRS[@]}"; do
+            printf '  - %s\n' "$rd" >&2
+        done
+    fi
+}
+
+main() {
+    require_macos
+
+    local args=()
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            -n|--dry-run)
+                DRY_RUN=1
+                shift
+                ;;
+            -v|--verbose)
+                VERBOSE=1
+                shift
+                ;;
+            -h|--help)
+                usage
+                exit 0
+                ;;
+            --)
+                shift
+                args+=("$@")
+                break
+                ;;
+            -*)
+                die "Unknown option: $1 (try --help)"
+                ;;
+            *)
+                args+=("$1")
+                shift
+                ;;
+        esac
+    done
+
+    local cmd="all"
+    if [[ ${#args[@]} -gt 0 ]]; then
+        cmd="${args[0]}"
+        args=("${args[@]:1}")
+    fi
+
+    case "$cmd" in
+        all)
+            cmd_ui
+            cmd_spotlight ${args[@]+"${args[@]}"}
+            ;;
+        ui)
+            cmd_ui
+            ;;
+        spotlight)
+            cmd_spotlight ${args[@]+"${args[@]}"}
+            ;;
+        status)
+            cmd_status
+            ;;
+        *)
+            die "Unknown command: $cmd (try --help)"
+            ;;
+    esac
+}
+
+main "$@"
