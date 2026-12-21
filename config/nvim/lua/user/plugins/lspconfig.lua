@@ -16,13 +16,22 @@ local function vue_language_server_path()
     end
 end
 
-return {
+local lspconfig = {
     "neovim/nvim-lspconfig",
-    event = "VeryLazy",
+    event = { "BufReadPre", "BufNewFile" },
     dependencies = {
-        "mason-org/mason.nvim",
-        "mason-org/mason-lspconfig.nvim",
-        "b0o/schemastore.nvim",
+        "hrsh7th/cmp-nvim-lsp",
+        {
+            "mason-org/mason.nvim",
+            cmd = {
+                "Mason",
+                "MasonInstall",
+                "MasonUninstall",
+                "MasonUpdate",
+                "MasonLog",
+            },
+            opts = { ui = { height = 0.8 } },
+        },
         {
             "nvimtools/none-ls.nvim",
             dependencies = { "nvimtools/none-ls-extras.nvim" },
@@ -30,18 +39,6 @@ return {
     },
 
     config = function()
-        ----------------------------------------------------------------------
-        -- Mason / mason-lspconfig
-        ----------------------------------------------------------------------
-        require("mason").setup({
-            ui = { height = 0.8 },
-        })
-
-        -- Servers are installed by mason-tool-installer; we enable them ourselves
-        require("mason-lspconfig").setup({
-            automatic_enable = false,
-        })
-
         local capabilities = require("cmp_nvim_lsp").default_capabilities()
 
         ----------------------------------------------------------------------
@@ -50,7 +47,6 @@ return {
 
         -- Go (gopls)
         vim.lsp.config("gopls", {
-            capabilities = capabilities,
             settings = {
                 gopls = {
                     completeUnimported = true,
@@ -70,7 +66,6 @@ return {
 
         -- Python (pyright)
         vim.lsp.config("pyright", {
-            capabilities = capabilities,
             settings = {
                 python = {
                     analysis = {
@@ -84,7 +79,6 @@ return {
 
         -- PHP (phpactor) – keep it for refactor tools, but disable LSP UI.
         vim.lsp.config("phpactor", {
-            capabilities = capabilities,
             on_attach = function(client)
                 local caps = client.server_capabilities
                 caps.completionProvider = false
@@ -113,7 +107,6 @@ return {
 
         -- Vue / vue_ls (formerly volar)
         vim.lsp.config("vue_ls", {
-            capabilities = capabilities,
             on_attach = function(client)
                 client.server_capabilities.documentFormattingProvider = false
                 client.server_capabilities.documentRangeFormattingProvider =
@@ -122,24 +115,21 @@ return {
         })
 
         -- TS/JS (ts_ls) with Vue typescript plugin
-        local vue_plugin_location = vue_language_server_path()
         vim.lsp.config("ts_ls", {
-            capabilities = capabilities,
-            init_options = {
-                plugins = vue_plugin_location
-                        and {
-                            {
-                                name = "@vue/typescript-plugin",
-                                location = vue_plugin_location,
-                                languages = {
-                                    "javascript",
-                                    "typescript",
-                                    "vue",
-                                },
-                            },
-                        }
-                    or {},
-            },
+            before_init = function(params)
+                local location = vue_language_server_path()
+                if location then
+                    params.initializationOptions = params.initializationOptions
+                        or {}
+                    params.initializationOptions.plugins = {
+                        {
+                            name = "@vue/typescript-plugin",
+                            location = location,
+                            languages = { "javascript", "typescript", "vue" },
+                        },
+                    }
+                end
+            end,
             filetypes = {
                 "javascript",
                 "javascriptreact",
@@ -149,30 +139,22 @@ return {
             },
         })
 
-        -- Tailwind CSS
-        vim.lsp.config("tailwindcss", {
-            capabilities = capabilities,
-        })
-
         -- JSON (with schemastore)
         vim.lsp.config("jsonls", {
-            capabilities = capabilities,
-            settings = {
-                json = {
-                    schemas = require("schemastore").json.schemas(),
-                },
-            },
+            settings = { json = {} },
+            before_init = function(_, config)
+                config.settings.json.schemas =
+                    require("schemastore").json.schemas()
+            end,
         })
 
         -- Bash (sh + zsh)
         vim.lsp.config("bashls", {
-            capabilities = capabilities,
             filetypes = { "sh", "zsh" },
         })
 
         -- Lua
         vim.lsp.config("lua_ls", {
-            capabilities = capabilities,
             settings = {
                 Lua = {
                     runtime = { version = "LuaJIT" },
@@ -180,8 +162,7 @@ return {
                         checkThirdParty = false,
                         library = {
                             "${3rd}/luv/library",
-                            ---@diagnostic disable-next-line: deprecated
-                            unpack(vim.api.nvim_get_runtime_file("", true)),
+                            vim.env.VIMRUNTIME,
                         },
                     },
                 },
@@ -191,18 +172,6 @@ return {
         ----------------------------------------------------------------------
         -- Enable servers (Mason takes care of installing them)
         ----------------------------------------------------------------------
-        local servers = {
-            "gopls",
-            "pyright",
-            "phpactor",
-            "vue_ls",
-            "ts_ls",
-            "tailwindcss",
-            "jsonls",
-            "bashls",
-            "lua_ls",
-        }
-
         local server_cmds = {
             gopls = "gopls",
             pyright = "pyright-langserver",
@@ -215,9 +184,19 @@ return {
             lua_ls = "lua-language-server",
         }
 
-        for _, server in ipairs(servers) do
-            local cmd = server_cmds[server]
-            if cmd and vim.fn.executable(cmd) == 1 then
+        for server, cmd in pairs(server_cmds) do
+            local path = vim.fn.exepath(cmd)
+            if path ~= "" then
+                local config = { capabilities = capabilities }
+                -- These upstream configs otherwise prefer node_modules/.bin.
+                if
+                    server == "ts_ls"
+                    or server == "tailwindcss"
+                    or server == "jsonls"
+                then
+                    config.cmd = { path, "--stdio" }
+                end
+                vim.lsp.config(server, config)
                 vim.lsp.enable(server)
             end
         end
@@ -237,60 +216,85 @@ return {
             }),
         }
 
-        if vim.fn.executable("eslint_d") == 1 then
-            table.insert(sources, require("none-ls.code_actions.eslint_d"))
-            table.insert(sources, require("none-ls.diagnostics.eslint_d"))
+        local eslint = vim.fn.exepath("eslint_d")
+        if eslint ~= "" then
+            local opts = {
+                dynamic_command = function(_, done)
+                    done(eslint)
+                end,
+            }
+            table.insert(
+                sources,
+                require("none-ls.code_actions.eslint_d").with(opts)
+            )
+            table.insert(
+                sources,
+                require("none-ls.diagnostics.eslint_d").with(opts)
+            )
         end
 
-        null_ls.setup({
-            temp_dir = "/tmp",
-            sources = sources,
+        null_ls.setup({ sources = sources })
+
+        -- Keep native gd and K in buffers without a language server.
+        vim.api.nvim_create_autocmd("LspAttach", {
+            group = vim.api.nvim_create_augroup(
+                "UserLspMaps",
+                { clear = true }
+            ),
+            callback = function(event)
+                local client = vim.lsp.get_client_by_id(event.data.client_id)
+                if not client or client.name == "null-ls" then
+                    return
+                end
+                local function map(lhs, rhs, desc)
+                    vim.keymap.set(
+                        "n",
+                        lhs,
+                        rhs,
+                        { buffer = event.buf, desc = desc }
+                    )
+                end
+                map(
+                    "gd",
+                    "<cmd>Telescope lsp_definitions<CR>",
+                    "Go to definition"
+                )
+                map("grr", "<cmd>Telescope lsp_references<CR>", "References")
+                map(
+                    "gri",
+                    "<cmd>Telescope lsp_implementations<CR>",
+                    "Implementations"
+                )
+                map("<leader>la", vim.lsp.buf.code_action, "Code actions")
+                map("<leader>ld", vim.lsp.buf.hover, "Documentation")
+                map(
+                    "<leader>li",
+                    "<cmd>Telescope lsp_implementations<CR>",
+                    "Implementations"
+                )
+                map("<leader>lr", vim.lsp.buf.rename, "Rename symbol")
+                map("<leader>rn", vim.lsp.buf.rename, "Rename symbol")
+                map(
+                    "<leader>ls",
+                    "<cmd>Telescope lsp_dynamic_workspace_symbols<CR>",
+                    "Workspace symbols"
+                )
+                map(
+                    "<leader>lt",
+                    vim.lsp.buf.type_definition,
+                    "Type definition"
+                )
+            end,
         })
-
-        ----------------------------------------------------------------------
-        -- Keymaps, commands, diagnostics, signs
-        ----------------------------------------------------------------------
-        local map = vim.keymap.set
-
-        -- Neovim 0.11+ provides grn (rename), gra (code action), gO (document
-        -- symbols), grt (type definition), K (hover) and <C-w>d (diagnostic
-        -- float). Only override the list-style ones to use Telescope.
-        map(
+        local restart = vim.fn.exists(":lsp") == 2 and "<cmd>lsp restart<CR>"
+            or "<cmd>LspRestart<CR>"
+        vim.keymap.set("n", "<leader>lR", restart, { desc = "Restart LSP" })
+        vim.keymap.set(
             "n",
-            "gd",
-            "<cmd>Telescope lsp_definitions<CR>",
-            { desc = "Go to definition" }
-        )
-        map(
-            "n",
-            "grr",
-            "<cmd>Telescope lsp_references<CR>",
-            { desc = "References" }
-        )
-        map(
-            "n",
-            "gri",
-            "<cmd>Telescope lsp_implementations<CR>",
-            { desc = "Implementations" }
-        )
-        map(
-            "n",
-            "<Leader>e",
+            "<leader>e",
             vim.diagnostic.open_float,
             { desc = "Show line diagnostics" }
         )
-        map(
-            "n",
-            "<Leader>lr",
-            "<cmd>LspRestart<CR>",
-            { silent = true, desc = "Restart LSP" }
-        )
-        map("n", "K", vim.lsp.buf.hover, { desc = "Hover documentation" })
-        map("n", "<Leader>rn", vim.lsp.buf.rename, { desc = "Rename symbol" })
-
-        vim.api.nvim_create_user_command("Format", function()
-            require("conform").format({ lsp_format = "fallback" })
-        end, {})
 
         vim.diagnostic.config({
             virtual_text = false,
@@ -305,4 +309,9 @@ return {
             },
         })
     end,
+}
+
+return {
+    lspconfig,
+    { "b0o/schemastore.nvim", lazy = true },
 }

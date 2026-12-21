@@ -7,14 +7,28 @@ Manual setup required after installing this config on a new machine.
 Start Emacs once with network access. `use-package` installs missing packages
 from GNU ELPA and MELPA automatically.
 
-After the first successful package refresh, startup should use the local package
-archive cache instead of contacting MELPA every time.
+Once the configured packages are installed, startup skips reading the archive
+indexes. Use `M-x package-refresh-contents` before reviewing updates. The
+optional Markdown xwidget preview uses a specific Git revision on first install.
 
 If package icons render as boxes, run this inside Emacs:
 
 ```text
 M-x nerd-icons-install-fonts
 ```
+
+## Editing and privacy
+
+Emacs reads project `.editorconfig` files. Lua defaults to four spaces and
+JavaScript to two. See [Editor keymaps](../../editor%20keymaps.md) for shortcuts in both editors.
+
+Org asks before running Babel code, including during export. Savehist keeps
+search history and omits the kill ring. Backups, auto-saves and Markdown live
+previews use private subdirectories under `~/.emacs.d/`. Manual Markdown
+exports still go beside the source.
+
+Only open trusted workspaces with the full config. Language servers can load
+project settings. Use `emacs -Q` to inspect a file without this configuration.
 
 ## Tree-Sitter
 
@@ -51,7 +65,9 @@ M-x eglot
 
 ## Language Servers
 
-Install the servers for the languages you use:
+Install servers on your normal `PATH`. In Python projects, the shell and
+Pyright use the interpreter from `.venv` or `venv` without prepending that
+directory to the editor's tool search path.
 
 ```bash
 # Rust
@@ -61,9 +77,9 @@ rustup component add rust-analyzer
 go install golang.org/x/tools/gopls@latest
 
 # Python
-pip install pyright
-# or:
-pip install 'python-lsp-server[all]'
+pipx install pyright
+# or
+pipx install 'python-lsp-server[all]'
 
 # TypeScript / JavaScript
 npm install -g typescript typescript-language-server

@@ -1,19 +1,13 @@
 ;;; early-init.el --- Pre-init configuration -*- lexical-binding: t; -*-
 
-;; Defer GC during startup; restore after init for responsiveness.
-(setq gc-cons-threshold  most-positive-fixnum
+;; Keep file handlers active for compressed libraries and encrypted files.
+;; Give startup extra GC headroom without disabling collection entirely.
+(setq gc-cons-threshold (* 128 1024 1024)
       gc-cons-percentage 0.6)
-(defvar my/file-name-handler-alist file-name-handler-alist)
-(setq file-name-handler-alist nil)
 (add-hook 'emacs-startup-hook
           (lambda ()
-            (setq gc-cons-threshold       (* 64 1024 1024)
-                  gc-cons-percentage      0.1
-                  ;; Merge rather than overwrite, so handlers that packages
-                  ;; registered during init are kept.
-                  file-name-handler-alist
-                  (delete-dups (append file-name-handler-alist
-                                       my/file-name-handler-alist)))))
+            (setq gc-cons-threshold (* 64 1024 1024)
+                  gc-cons-percentage 0.1)))
 
 ;; Suppress chrome before init.el to avoid flash.
 (push '(menu-bar-lines . 0)     default-frame-alist)

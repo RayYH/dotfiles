@@ -9,10 +9,11 @@ local autocmd = api.nvim_create_autocmd
 
 local filetype_group = augroup("FileTypeOverrides", { clear = true })
 
-autocmd("TermOpen", {
+autocmd("FileType", {
     group = filetype_group,
+    pattern = { "text", "rst", "org" },
     callback = function()
-        opt_local.spell = false
+        opt_local.spell = true
     end,
 })
 
@@ -88,7 +89,7 @@ autocmd("BufReadPost", {
 
 local folds_group = augroup("AutoFolds", { clear = true })
 
-autocmd({ "BufWinLeave", "BufWritePost", "WinLeave" }, {
+autocmd({ "BufWinLeave", "BufWritePost" }, {
     group = folds_group,
     callback = function(args)
         local buf = args.buf
@@ -107,15 +108,16 @@ autocmd("BufWinEnter", {
             return
         end
 
-        local filetype = api.nvim_get_option_value("filetype", { buf = buf })
-        local buftype = api.nvim_get_option_value("buftype", { buf = buf })
-
-        -- Only manage folds for markdown
-        if buftype ~= "" or filetype ~= "markdown" then
+        if
+            vim.bo[buf].buftype ~= ""
+            or vim.bo[buf].filetype ~= "markdown"
+            or api.nvim_buf_get_name(buf) == ""
+        then
             return
         end
 
         vim.b[buf].view_activated = true
-        cmd.loadview({ mods = { emsg_silent = true } })
+        -- A missing view is normal on the first visit.
+        pcall(cmd.loadview)
     end,
 })

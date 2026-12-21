@@ -1,5 +1,6 @@
 return {
     "stevearc/conform.nvim",
+    cmd = { "Format", "ConformInfo" },
     event = { "BufReadPre", "BufNewFile" },
 
     config = function()
@@ -52,13 +53,10 @@ return {
         }
 
         local formatters_by_ft = {
+            c = { "clang-format" },
             cpp = { "clang-format" },
             yaml = { "yamlfmt" },
-            lua = {
-                "stylua",
-                -- if you want a custom config:
-                -- extra_args = { "--config-path", vim.fn.stdpath("config") .. "/.stylua.toml" },
-            },
+            lua = { "stylua" },
             sql = { "sleek" },
             python = { "black" },
             go = { "gofumpt", "goimports-reviser", "golines" },
@@ -75,8 +73,10 @@ return {
 
         conform.setup({
             formatters = {
-                -- Only use Pint in projects that have it installed
+                -- Resolve tools through Mason/PATH, even in projects with local binaries.
+                prettier = { command = "prettier" },
                 pint = {
+                    command = "pint",
                     condition = function(_, ctx)
                         local root = vim.fs.root(ctx.dirname, "composer.json")
                         return root ~= nil
@@ -85,6 +85,7 @@ return {
                     end,
                 },
                 eslint_d = {
+                    command = "eslint_d",
                     condition = function(_, ctx)
                         return vim.fn.executable("eslint_d") == 1
                             and vim.fs.root(ctx.dirname, eslint_configs)
@@ -96,11 +97,21 @@ return {
             format_on_save = format_opts,
         })
 
-        vim.keymap.set({ "n", "x" }, "<leader>mp", function()
+        local function format()
             conform.format(format_opts)
-        end, {
-            desc = "Format file or range (in visual mode)",
-            silent = true,
-        })
+        end
+        vim.api.nvim_create_user_command(
+            "Format",
+            format,
+            { desc = "Format buffer" }
+        )
+        for _, key in ipairs({ "<leader>lf", "<leader>mp" }) do
+            vim.keymap.set(
+                { "n", "x" },
+                key,
+                format,
+                { desc = "Format buffer or selection" }
+            )
+        end
     end,
 }

@@ -36,6 +36,10 @@ yes | ./bootstrap.sh
 
 Reload your shell and you are good to go.
 
+## Editors
+
+[Editor keymaps](editor%20keymaps.md) compares Emacs and Neovim shortcuts by task.
+
 ## Supported Platforms
 
 - macOS

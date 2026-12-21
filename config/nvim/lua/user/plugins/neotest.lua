@@ -8,8 +8,8 @@ return {
         "nvim-neotest/neotest-jest",
     },
 
-    -- You can also switch to key-based lazy-loading if you want
-    event = "VeryLazy",
+    -- The test mappings require neotest on first use.
+    cmd = "Neotest",
 
     -- Keep opts for future extension, but don't call require() here
     opts = {},

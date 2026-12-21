@@ -33,31 +33,13 @@
 (setq custom-file (expand-file-name "custom.el" user-emacs-directory))
 
 ;; -- 1.2 Package archives --
-;; Emacs has already run `package-activate-all' (from early-init's
-;; `package-quickstart' setting) by the time init.el loads, so we just
-;; configure archives and load the cached archive index.  The cache lives on
-;; disk, while `package-archive-contents' is only an in-memory table for the
-;; current Emacs process; checking that variable directly would refresh MELPA
-;; every startup.
+;; Package activation runs before init.el.  Let use-package refresh the
+;; index when a dependency is missing, so warm starts skip archive parsing.
 (require 'package)
 (require 'seq)
 (setq package-archives
       '(("gnu"   . "https://elpa.gnu.org/packages/")
         ("melpa" . "https://melpa.org/packages/")))
-
-(defun my/package-archive-cache-missing-p ()
-  "Return non-nil when a configured package archive has no local cache."
-  (seq-some
-   (lambda (archive)
-     (not (file-exists-p
-           (expand-file-name
-            (format "archives/%s/archive-contents" (car archive))
-            package-user-dir))))
-   package-archives))
-
-(if (my/package-archive-cache-missing-p)
-    (package-refresh-contents)
-  (package-read-all-archive-contents))
 
 ;; -- 1.3 use-package (built-in since Emacs 29) --
 (require 'use-package)
@@ -261,6 +243,8 @@ Under a daemon, call FN whenever a graphical client frame is created."
 (electric-pair-mode 1)
 (delete-selection-mode 1)
 (global-subword-mode 1)
+;; Respect project indentation and whitespace rules in both editors.
+(editorconfig-mode 1)
 (setq sentence-end-double-space nil
       save-interprogram-paste-before-kill t)
 
@@ -404,7 +388,7 @@ Under a daemon, call FN whenever a graphical client frame is created."
   :init (savehist-mode)
   :custom
   (savehist-additional-variables
-   '(search-ring regexp-search-ring kill-ring)))
+   '(search-ring regexp-search-ring)))
 (use-package saveplace :ensure nil :demand t :init (save-place-mode))
 (use-package which-key
   :ensure nil
@@ -448,7 +432,6 @@ Under a daemon, call FN whenever a graphical client frame is created."
 (recentf-mode 1)
 
 ;; -- 5.2 Dired --
-(require 'dired-x)
 (setq dired-omit-files "^\\.[^.]\\|^\\.\\.$"
       dired-dwim-target t)
 (add-hook 'dired-mode-hook #'dired-omit-mode)
@@ -456,6 +439,7 @@ Under a daemon, call FN whenever a graphical client frame is created."
 (use-package nerd-icons-dired
   :hook (dired-mode . nerd-icons-dired-mode))
 (with-eval-after-load 'dired
+  (require 'dired-x)
   (define-key dired-mode-map (kbd "C-c n") #'dired-create-empty-file))
 
 ;; -- 5.3 Buffer navigation --
@@ -465,12 +449,18 @@ Under a daemon, call FN whenever a graphical client frame is created."
 (setq uniquify-buffer-name-style 'forward)
 
 ;; -- 5.4 Backups & auto-saves --
+(defun my/private-directory (name)
+  "Create NAME under the Emacs directory with owner-only access."
+  (let ((dir (expand-file-name name user-emacs-directory)))
+    (make-directory dir t)
+    (unless (or (file-symlink-p dir) (eql (file-modes dir) #o700))
+      (set-file-modes dir #o700))
+    (file-name-as-directory dir)))
+
 (setq backup-directory-alist
-      `(("." . ,(expand-file-name "backups/" user-emacs-directory)))
+      `(("." . ,(my/private-directory "backups")))
       auto-save-file-name-transforms
-      `((".*" ,(expand-file-name "auto-saves/" user-emacs-directory) t)))
-(make-directory (expand-file-name "backups/"    user-emacs-directory) t)
-(make-directory (expand-file-name "auto-saves/" user-emacs-directory) t)
+      `((".*" ,(my/private-directory "auto-saves") t)))
 
 ;; -- 5.5 Follow symlinks into VC trees without prompting --
 (setq vc-follow-symlinks t)
@@ -480,18 +470,32 @@ Under a daemon, call FN whenever a graphical client frame is created."
 ;; 6. Project Management
 ;; ============================================================
 
+(defun my/project-vterm ()
+  "Open a terminal at the current project root."
+  (interactive)
+  (let ((default-directory (project-root (project-current t))))
+    (vterm)))
+
 (use-package project
   :ensure nil
-  :bind-keymap ("C-c p" . project-prefix-map)
+  :bind-keymap ("C-c p" . my/project-map)
   :config
+  ;; Keep the built-in C-x p map intact.
+  (defvar my/project-map (make-sparse-keymap))
+  (set-keymap-parent my/project-map project-prefix-map)
+  (keymap-set my/project-map "g" #'consult-ripgrep)
+  (keymap-set my/project-map "d" #'project-dired)
+  (keymap-set my/project-map "m" #'magit-project-status)
+  (keymap-set my/project-map "t" #'my/project-vterm)
   (setq project-vc-extra-root-markers
-        '(".project" ".projectile" ".p4ignore" ".p4config"))
+        '(".project" ".projectile" ".p4ignore" ".p4config" "*.lsn"
+          "composer.json" "go.mod" "pyproject.toml" "Cargo.toml" "package.json"))
   (setq project-switch-commands
         '((project-find-file    "Find file"    "f")
           (consult-ripgrep      "Ripgrep"      "g")
           (project-dired        "Dired"        "d")
           (magit-project-status "Magit"        "m")
-          (vterm                "Vterm"        "t")
+          (my/project-vterm     "Vterm"        "t")
           (project-kill-buffers "Kill buffers" "k"))))
 
 
@@ -642,6 +646,7 @@ Under a daemon, call FN whenever a graphical client frame is created."
   :bind (:map eglot-mode-map
               ("C-c l a" . eglot-code-actions)
               ("C-c l r" . eglot-rename)
+              ("C-c l R" . eglot-reconnect)
               ("C-c l f" . eglot-format-buffer)
               ("C-c l d" . eldoc)
               ("C-c l i" . eglot-find-implementation)
@@ -711,8 +716,10 @@ grammars that are already installed as well."
 ;; -- 9.2 C / C++  (requires: clangd) --
 (defun my/c-ts-mode-setup ()
   "Indent and format-on-save tweaks shared by c-ts-mode/c++-ts-mode."
-  (setq-local indent-tabs-mode      nil
-              c-ts-mode-indent-offset 2)
+  (setq-local indent-tabs-mode nil)
+  (if (boundp 'c-ts-indent-offset)
+      (setq-local c-ts-indent-offset 2)
+    (setq-local c-ts-mode-indent-offset 2))
   (add-hook 'before-save-hook #'my/eglot-format-buffer-when-managed nil t))
 
 (setq c-ts-mode-indent-style 'k&r)
@@ -726,7 +733,10 @@ grammars that are already installed as well."
 (use-package cmake-ts-mode
   :ensure nil
   :mode (("\\(?:CMakeLists\\.txt\\|\\.cmake\\)\\'" . cmake-ts-mode))
-  :custom (cmake-ts-mode-indent-offset 2))
+  :config
+  (if (boundp 'cmake-ts-indent-offset)
+      (setq cmake-ts-indent-offset 2)
+    (setq cmake-ts-mode-indent-offset 2)))
 
 ;; -- 9.4 Rust  (requires: rustup component add rust-analyzer) --
 ;; `:defer t' — the package's own autoloads register `.rs' → rust-mode, so
@@ -756,11 +766,11 @@ grammars that are already installed as well."
     (save-buffer)
     (compile (format "lua %s"
                      (shell-quote-argument
-                      (file-name-nondirectory buffer-file-name))))))
+                      (file-local-name buffer-file-name))))))
 
 (use-package lua-mode
   :mode "\\.lua\\'"
-  :config (setq lua-indent-level 2)
+  :config (setq lua-indent-level 4)
   :bind (:map lua-mode-map
               ("C-c C-r" . my/run-current-lua-file)))
 
@@ -789,38 +799,21 @@ grammars that are already installed as well."
             (local-set-key (kbd "RET") #'my/lua-newline-and-close)))
 
 ;; -- 9.10 Python  (requires: pip install pyright  or  python-lsp-server[all]) --
-;;       Eglot-ensure is registered on python-ts-mode above.
-(defun my/python-venv-root ()
-  "Return path to a `.venv' or `venv' directory under the project root, or nil."
-  (when-let* ((proj (project-current))
-              (root (project-root proj)))
-    (seq-some (lambda (name)
-                (let ((dir (expand-file-name name root)))
-                  (and (file-directory-p dir) dir)))
-              '(".venv" "venv"))))
-
-(defun my/python-venv-interpreter ()
-  "Return the python executable inside the project's venv, or nil."
-  (when-let* ((venv (my/python-venv-root))
-              (rel  (if (eq system-type 'windows-nt)
-                        "Scripts/python.exe" "bin/python"))
-              (py   (expand-file-name rel venv)))
-    (and (file-executable-p py) py)))
-
 (defun my/python-setup-venv ()
-  "Point the shell, `exec-path', subprocess env, and Eglot/Pyright at the venv."
-  (when-let* ((venv (my/python-venv-root))
-              (bin  (expand-file-name
-                     (if (eq system-type 'windows-nt) "Scripts" "bin") venv))
-              (py   (my/python-venv-interpreter)))
+  "Use the project interpreter without changing how editor tools are found."
+  (when-let* ((proj (project-current))
+              (root (project-root proj))
+              (rel (if (eq system-type 'windows-nt)
+                       "Scripts/python.exe" "bin/python"))
+              (venv (seq-some
+                     (lambda (name)
+                       (let ((dir (expand-file-name name root)))
+                         (and (file-executable-p (expand-file-name rel dir)) dir)))
+                     '(".venv" "venv")))
+              (py (expand-file-name rel venv)))
+    ;; Never prepend project directories to exec-path or PATH.  Eglot and
+    ;; unrelated subprocesses should keep using user-installed executables.
     (setq-local python-shell-interpreter py)
-    (setq-local exec-path (cons bin exec-path))
-    ;; Pyright auto-detects the interpreter via VIRTUAL_ENV + PATH at launch.
-    (setq-local process-environment
-                (append (list (concat "VIRTUAL_ENV=" venv)
-                              (concat "PATH=" bin path-separator
-                                      (getenv "PATH")))
-                        process-environment))
     (setq-local eglot-workspace-configuration
                 `(:python       (:pythonPath ,py
                                  :defaultInterpreterPath ,py
@@ -839,6 +832,8 @@ grammars that are already installed as well."
 ;;        requires: npm i -g typescript typescript-language-server
 (add-to-list 'auto-mode-alist '("\\.ts\\'"  . typescript-ts-mode))
 (add-to-list 'auto-mode-alist '("\\.tsx\\'" . tsx-ts-mode))
+
+(setq js-indent-level 2)
 
 ;; HTML / CSS / templates
 (use-package web-mode
@@ -912,7 +907,7 @@ grammars that are already installed as well."
   :config
   ;; sudo tlmgr install dvisvgm
   (setq org-preview-latex-default-process 'dvisvgm
-        org-confirm-babel-evaluate        nil
+        org-confirm-babel-evaluate        t
         org-src-fontify-natively          t
         org-log-done                      'time
         org-highest-priority              ?A
@@ -955,19 +950,11 @@ grammars that are already installed as well."
             (add-to-list 'ispell-skip-region-alist '("\\[\\[" . "\\]\\]"))
             (add-to-list 'ispell-skip-region-alist '("https?://" . "\\S-*"))
             (add-to-list 'ispell-skip-region-alist '("[./\\~][-a-zA-Z0-9_./\\]*"))
-            ;; Don't auto-pair <>; org uses < for template expansion
-            (setq-local electric-pair-pairs
-                        (seq-remove (lambda (p) (= (car p) ?<))
-                                    electric-pair-pairs))
-            (setq-local electric-pair-text-pairs
-                        (seq-remove (lambda (p) (= (car p) ?<))
-                                    electric-pair-text-pairs))
-            (add-hook 'post-self-insert-hook
-                      (lambda ()
-                        (when (and (eq last-command-event ?<)
-                                   (eq (char-after) ?>))
-                          (delete-char 1)))
-                      nil t)))
+            ;; Leave < alone for Org templates, including next to an existing >.
+            (let ((inhibit electric-pair-inhibit-predicate))
+              (setq-local electric-pair-inhibit-predicate
+                          (lambda (char)
+                            (or (eq char ?<) (funcall inhibit char)))))))
 
 (use-package org-fragtog
   :hook (org-mode . org-fragtog-mode))
@@ -1102,7 +1089,7 @@ grammars that are already installed as well."
   (when (> (buffer-size) (* 1 1024 1024))
     (font-lock-mode -1)
     (visual-line-mode -1)
-    (flyspell-mode -1)
+    (when (bound-and-true-p flyspell-mode) (flyspell-mode -1))
     (when (bound-and-true-p flymake-mode) (flymake-mode -1))
     (message "Big Markdown file detected: using lightweight editing mode.")))
 
@@ -1126,32 +1113,24 @@ grammars that are already installed as well."
 ;; Not on MELPA — installed from GitHub via use-package :vc (Emacs 30+).
 (use-package markdown-xwidget
   :if (featurep 'xwidget-internal)
-  :vc (:url "https://github.com/cfclrk/markdown-xwidget" :rev :newest)
+  :vc (:url "https://github.com/cfclrk/markdown-xwidget"
+       :rev "42d9c7a4bf6569b16aa2060b0b5ce1277d76b7de")
   :after markdown-mode
   :bind (:map markdown-mode-command-map
               ("x" . markdown-xwidget-preview-mode)))
 
-;; Keep live-preview HTML out of the source folder. Redirect only the preview
-;; export path; manual `C-c C-c e' (markdown-export) still writes next to the
-;; source. md5 prefix avoids collisions between same-named files in different
-;; directories.
-(defun my/markdown-preview-tempdir (orig-fn &rest args)
-  "Run ORIG-FN with `markdown-export-file-name' redirected into a temp dir."
-  (let ((cache (expand-file-name "markdown-preview/" temporary-file-directory)))
-    (make-directory cache t)
-    (cl-letf* ((real (symbol-function 'markdown-export-file-name))
-               ((symbol-function 'markdown-export-file-name)
-                (lambda (&rest fn-args)
-                  (let* ((default (apply real fn-args))
-                         (name    (file-name-nondirectory default))
-                         (key     (substring
-                                   (md5 (or buffer-file-name name)) 0 8)))
-                    (expand-file-name (concat key "-" name) cache)))))
-      (apply orig-fn args))))
+;; Both export and delete-on-destroy consult this filename.  Redirect both
+;; so closing a preview cannot remove a manually exported HTML file.
+(defun my/markdown-preview-path (filename)
+  "Map preview FILENAME to a private file unique to this source."
+  (when filename
+    (expand-file-name
+     (concat (secure-hash 'sha256 (or buffer-file-name filename)) ".html")
+     (my/private-directory "markdown-preview"))))
 
 (with-eval-after-load 'markdown-mode
-  (advice-add 'markdown-live-preview-export
-              :around #'my/markdown-preview-tempdir))
+  (advice-add 'markdown-live-preview-get-filename
+              :filter-return #'my/markdown-preview-path))
 
 
 ;; ============================================================
@@ -1160,11 +1139,10 @@ grammars that are already installed as well."
 
 (use-package flyspell
   :ensure nil
-  :demand t
-  :hook ((org-mode  . flyspell-mode)
-         (text-mode . flyspell-mode)
+  :if (executable-find "hunspell")
+  :hook ((text-mode . flyspell-mode)
          (prog-mode . flyspell-prog-mode))
-  :config
+  :init
   (setq ispell-program-name "hunspell"
         ispell-dictionary   "en_US"))
 

@@ -30,16 +30,6 @@ return {
 
             -- Markdown
             { "<leader>M", group = "Markdown" },
-            {
-                "<leader>Mp",
-                "<cmd>RenderMarkdown preview<CR>",
-                desc = "Preview Markdown",
-            },
-            {
-                "<leader>Mt",
-                "<cmd>RenderMarkdown toggle<CR>",
-                desc = "Toggle Markdown preview",
-            },
 
             -- console / CLI
             { "<leader>c", group = "console/cli" },
@@ -50,8 +40,7 @@ return {
             { "gr", group = "lsp" },
             { "<leader>e", desc = "Show line diagnostics" },
             { "<leader>l", group = "lsp" },
-            { "<leader>lr", desc = "Restart LSP" },
-            { "<leader>rn", desc = "Rename symbol" },
+            { "<leader>lR", desc = "Restart LSP" },
 
             -- DAP
             { "<leader>d", group = "debug" },

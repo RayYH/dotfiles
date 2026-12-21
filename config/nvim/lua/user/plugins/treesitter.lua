@@ -28,6 +28,7 @@ local languages = {
     "rust",
     "sql",
     "svelte",
+    "tsx",
     "typescript",
     "vim",
     "vue",
@@ -124,9 +125,15 @@ return {
             }),
             pattern = filetypes,
             callback = function(args)
-                pcall(vim.treesitter.start, args.buf)
-
-                if vim.bo[args.buf].filetype ~= "yaml" then
+                -- Keep native indentation if the parser or indent query is missing.
+                local ft = vim.bo[args.buf].filetype
+                local lang = vim.treesitter.language.get_lang(ft)
+                if
+                    lang
+                    and pcall(vim.treesitter.start, args.buf)
+                    and ft ~= "yaml"
+                    and vim.treesitter.query.get(lang, "indents")
+                then
                     vim.bo[args.buf].indentexpr =
                         "v:lua.require'nvim-treesitter'.indentexpr()"
                 end

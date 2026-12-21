@@ -1,47 +1,56 @@
 return {
-    "WhoIsSethDaniel/mason-tool-installer.nvim",
-
-    -- Mason itself must exist, but it will already be in your setup
-    dependencies = {
-        "mason-org/mason.nvim",
+    {
+        "mason-org/mason-lspconfig.nvim",
+        lazy = true,
+        cmd = { "LspInstall", "LspUninstall" },
+        dependencies = { "mason-org/mason.nvim" },
+        opts = { automatic_enable = false },
     },
+    {
+        "WhoIsSethDaniel/mason-tool-installer.nvim",
 
-    -- No need to run this at startup; let it fire once things are settled
-    event = "VeryLazy",
-
-    opts = {
-        ensure_installed = {
-            -- LSP servers
-            "bash-language-server",
-            "gopls",
-            "json-lsp",
-            "lua-language-server",
-            "phpactor",
-            "pyright",
-            "tailwindcss-language-server",
-            "typescript-language-server",
-            "vue-language-server",
-
-            -- Formatters / linters / extras
-            "black",
-            "clang-format",
-            "eslint_d",
-            "gofumpt",
-            "goimports-reviser",
-            "golines",
-            "pint",
-            "prettier",
-            "sleek",
-            "stylua",
-            "yamlfmt",
-
-            -- Debuggers
-            "delve",
+        dependencies = { "mason-org/mason.nvim" },
+        cmd = {
+            "MasonToolsInstall",
+            "MasonToolsInstallSync",
+            "MasonToolsUpdate",
+            "MasonToolsUpdateSync",
+            "MasonToolsClean",
         },
 
-        auto_update = true,
-        start_delay = 10000, -- ms; ~10s after startup
-        -- Optional: don't spam updates if you open/close often
-        -- debounce_hours = 5,
+        opts = {
+            ensure_installed = {
+                -- LSP servers
+                "bash-language-server",
+                "gopls",
+                "json-lsp",
+                "lua-language-server",
+                "phpactor",
+                "pyright",
+                "tailwindcss-language-server",
+                "typescript-language-server",
+                "vue-language-server",
+
+                -- Formatters / linters / extras
+                "black",
+                "clang-format",
+                "eslint_d",
+                "gofumpt",
+                "goimports-reviser",
+                "golines",
+                "pint",
+                "prettier",
+                "sleek",
+                "stylua",
+                "yamlfmt",
+
+                -- Debuggers
+                "delve",
+            },
+
+            auto_update = false,
+            run_on_start = false,
+            integrations = { ["mason-lspconfig"] = false },
+        },
     },
 }

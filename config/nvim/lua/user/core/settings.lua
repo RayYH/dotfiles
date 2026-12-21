@@ -13,8 +13,13 @@ o.spellfile = fn.stdpath("config") .. "/spell/en.utf-8.add"
 
 -- General -----------------------------------------------------
 
-opt.exrc = true
+-- Use .editorconfig for project settings. Ignore startup scripts and modelines.
+opt.exrc = false
 opt.secure = true
+opt.modeline = false
+-- Keep marks and history, but don't persist yanks or deletions.
+opt.shada:remove("<50")
+opt.shada:append("<0")
 
 opt.title = true
 opt.titlestring = "%f // nvim"
@@ -82,15 +87,24 @@ opt.smartcase = true
 opt.completeopt = { "menuone", "longest" }
 
 opt.inccommand = "split"
-opt.spell = true
+opt.spell = false
 
 -- Backup / Undo -----------------------------------------------
 
+local function private_dir(path)
+    fn.mkdir(path, "p", 448) -- 0700
+    if fn.getftype(path) == "dir" and fn.getfperm(path) ~= "rwx------" then
+        fn.setfperm(path, "rwx------")
+    end
+    return path .. "//" -- include the source path to avoid basename collisions
+end
+
 opt.backup = true
-opt.backupdir:remove(".") -- don’t pollute cwd
+opt.backupdir = { private_dir(fn.stdpath("state") .. "/backup") }
+opt.directory = { private_dir(fn.stdpath("state") .. "/swap") }
+opt.viewoptions = { "folds", "cursor" }
 opt.undofile = true
-opt.undodir = { fn.stdpath("data") .. "/undo" }
-vim.fn.mkdir(fn.stdpath("data") .. "/undo", "p")
+opt.undodir = { private_dir(fn.stdpath("data") .. "/undo") }
 
 -- Clipboard ---------------------------------------------------
 

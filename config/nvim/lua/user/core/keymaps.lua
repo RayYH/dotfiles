@@ -13,54 +13,32 @@ local function with_opts(o)
     return o
 end
 
-local root_markers = { ".git", "composer.json", "*.lsn", "go.mod" }
-
-local function has_root_marker(dir)
-    for _, marker in ipairs(root_markers) do
-        if marker:find("*", 1, true) then
-            if #vim.fn.globpath(dir, marker, false, true) > 0 then
-                return true
-            end
-        elseif vim.uv.fs_stat(dir .. "/" .. marker) then
-            return true
-        end
-    end
-
-    return false
-end
-
-local function find_project_root(start)
-    local normalized = vim.fs.normalize(start)
-    local stat = vim.uv.fs_stat(normalized)
-    local dir = vim.fs.dirname(normalized)
-    if stat and stat.type == "directory" then
-        dir = normalized
-    end
-
-    while dir do
-        if has_root_marker(dir) then
-            return dir
-        end
-
-        local parent = vim.fs.dirname(dir)
-        if parent == dir then
-            break
-        end
-        dir = parent
-    end
-end
+local root_markers = {
+    [".git"] = true,
+    [".project"] = true,
+    [".projectile"] = true,
+    [".p4ignore"] = true,
+    [".p4config"] = true,
+    ["composer.json"] = true,
+    ["go.mod"] = true,
+    ["pyproject.toml"] = true,
+    ["Cargo.toml"] = true,
+    ["package.json"] = true,
+}
 
 local function set_project_root()
     local name = vim.api.nvim_buf_get_name(0)
-    local start = name ~= "" and name or vim.uv.cwd()
-    local root = find_project_root(start)
+    local start = name ~= "" and name or vim.fn.getcwd()
+    local root = vim.fs.root(start, function(entry)
+        return root_markers[entry] or entry:match("%.lsn$") ~= nil
+    end)
 
     if not root then
         vim.notify("No project root found", vim.log.levels.WARN)
         return
     end
 
-    vim.cmd.cd(vim.fn.fnameescape(root))
+    vim.api.nvim_set_current_dir(root)
     vim.notify("Project root: " .. root, vim.log.levels.INFO)
 end
 
@@ -162,12 +140,12 @@ end, with_opts({ desc = "Go to next [d]iagnostic" }))
 ----------------------------------------------------------------
 
 -- Allow gf to open non-existent files (no need for expr mapping here).
-map(
-    "n",
-    "gf",
-    ":edit <cfile><CR>",
-    with_opts({ desc = "Open file under cursor (create if needed)" })
-)
+map("n", "gf", function()
+    local path = vim.fn.expand("<cfile>")
+    if path ~= "" then
+        vim.cmd.edit(vim.fn.fnameescape(path))
+    end
+end, with_opts({ desc = "Open file under cursor (create if needed)" }))
 
 ----------------------------------------------------------------
 -- Visual mode quality of life
@@ -287,12 +265,7 @@ map("i", ",,", "<Esc>A,<Esc>", with_opts({ desc = "Append , at end of line" }))
 ----------------------------------------------------------------
 
 -- Disable annoying command line window.
-map(
-    "n",
-    "q:",
-    "<cmd>q<CR>",
-    with_opts({ desc = "Disable command-line window (quit instead)" })
-)
+map("n", "q:", "<Nop>", with_opts({ desc = "Disable command-line window" }))
 
 ----------------------------------------------------------------
 -- Move text up and down

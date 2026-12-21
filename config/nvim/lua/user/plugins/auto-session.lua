@@ -5,6 +5,7 @@ return {
 
         auto_session.setup({
             auto_restore = false,
+            session_lens = { load_on_setup = false },
             suppressed_dirs = {
                 "~/",
                 "~/Downloads",
