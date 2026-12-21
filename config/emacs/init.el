@@ -890,9 +890,9 @@ grammars that are already installed as well."
 ;; 11. Org Mode
 ;; ============================================================
 
-;; `~/org' is Org's own default; roam notes and agenda files live in
+;; `~/Org' is Org's own default; roam notes and agenda files live in
 ;; subdirectories so they stay separate from loose Org files.
-(setq org-directory             (expand-file-name "~/org")
+(setq org-directory             (expand-file-name "~/Org")
       my/org-roam-directory     (expand-file-name "roam" org-directory)
       my/org-agenda-directory   (expand-file-name "agenda" org-directory))
 
